@@ -95,12 +95,17 @@ ChatUI supports these common workflows:
 - Select the config profile, model provider, and model on the chat page; if Provider session separation is enabled, you can also choose a model for the current session only.
 - Choose a permission mode for the current conversation (Workspace / Ask for approval / Full access) next to **+** in the input box. Tools that need approval show an approval card above the input box, and the outcome stays in the reply. See [Tool approval and permission modes](./tool-approval.md).
 - Send text, images, files, and voice input; uploaded attachments show previews and use file signature checks to help identify file types.
+- See the changes the model made to local files and undo a single change; see [File changes and undo](#file-changes-and-undo) below.
 - View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics.
 - Copy or regenerate existing replies, including regenerating with another model.
 - Edit a user message and continue generation from that point, or start a thread from a specific excerpt.
 - Switch between streaming/normal response modes and SSE/WebSocket transport modes.
 
 To return to the model configured in the selected profile, open the model selector and choose **Default model** (**Follow the selected profile's default model**). This clears the override for the current conversation; other conversations retain their saved model choices. Logging out clears all saved ChatUI model choices in this browser.
+
+### File changes and undo
+
+With the local (`local`) computer runtime, the cards of the file write and edit tools show the lines added and removed and the changed content (the model receives only the usual text result). **Undo this change** restores the file to its content before that change after a confirmation (a file the change created is deleted), only for the user who owns the conversation and only while the file is unchanged since. Files over 512 KB and non-UTF-8 files get no undo; a write through a link is recorded and undone on the file it points to. Undo records are kept under `chatui_file_undo` in the data directory (the latest 50) and are removed with their conversation.
 
 > [!NOTE]
 > To keep message delivery ordered, keep only one ChatUI page open for the same browser session. If you open chat in multiple tabs, the system may ask you to reconnect.

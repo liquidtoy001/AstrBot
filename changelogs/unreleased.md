@@ -12,3 +12,8 @@
 - Add per-conversation permission modes in ChatUI (Workspace / Ask for approval / Full access) next to **+** in the input box. Modes only narrow the role's local permission policy, and Full access never passes to scheduled tasks. **Don't ask again in this conversation** on an approval card never widens access: from Ask for approval it switches to Full access, and from Workspace it stays in the workspace, shown as **Workspace · not asking**. Chat requests accept `permission_mode` (including `workspace_no_ask`), and `PUT /api/v1/chat/sessions/{session_id}/permission-mode` changes it for the caller's own WebChat sessions.
 - `ActionRow` 新增可选字段 `single_use`、`title`、`detail`、`tool_call_id`，目前只有 WebChat 使用。
 - `ActionRow` gains optional `single_use`, `title`, `detail`, and `tool_call_id` fields, used by WebChat only for now.
+
+### ChatUI file changes and undo / ChatUI 文件改动与撤销
+
+- 本地运行环境下，ChatUI 中写入和编辑文件工具的卡片显示改动预览，并可撤销这一次改动（仅限对话所属用户，且文件在改动后未再变化）。新增接口 `POST /api/v1/chat/file-changes/{change_id}/undo`，拒绝时返回 409。
+- In the local computer runtime, ChatUI file write and edit tool cards show a preview of the change and can undo it (only for the conversation owner, and only while the file is unchanged since). Adds `POST /api/v1/chat/file-changes/{change_id}/undo`, which returns 409 when the undo is refused.
