@@ -172,6 +172,7 @@ outline: deep
 | `PATCH` | `/api/v1/chat/sessions/{session_id}` | — |
 | `DELETE` | `/api/v1/chat/sessions/{session_id}` | — |
 | `POST` | `/api/v1/chat/sessions/{session_id}/compact` | — |
+| `GET` | `/api/v1/chat/sessions/{session_id}/events` | — |
 | `PATCH` | `/api/v1/chat/sessions/{session_id}/messages/{message_id}` | — |
 | `POST` | `/api/v1/chat/sessions/{session_id}/messages/{message_id}/regenerate` | — |
 | `PUT` | `/api/v1/chat/sessions/{session_id}/permission-mode` | — |

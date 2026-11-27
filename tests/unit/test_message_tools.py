@@ -633,3 +633,21 @@ async def test_send_message_local_runtime_skips_sandbox_file_probe(
 
     with pytest.raises(FileNotFoundError):
         await tool._resolve_path_from_sandbox(ctx, "host-only.txt")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("is_subagent", "chain_type"), [(True, "subagent_message"), (False, None)]
+)
+async def test_subagent_messages_are_tagged_for_the_platform(is_subagent, chain_type):
+    """ChatUI keeps a sub-agent's message out of a reply that is streaming."""
+    tool = SendMessageToUserTool()
+    ctx = _make_context(current_session="webchat:FriendMessage:webchat!a!s")
+    ctx.context.is_subagent = is_subagent
+    await tool.call(
+        ctx,
+        messages=[{"type": "plain", "text": "hello"}],
+        session="webchat:FriendMessage:webchat!a!s",
+    )
+    chain = ctx.context.context.send_message.call_args.args[1]
+    assert chain.type == chain_type

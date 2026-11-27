@@ -12,6 +12,7 @@ from astrbot.core.platform.astr_message_event import (
 )
 from astrbot.core.platform.sources.webchat import webchat_adapter
 from astrbot.core.platform.sources.webchat.webchat_adapter import WebChatAdapter
+from astrbot.core.platform.sources.webchat.webchat_queue_mgr import WebChatQueueMgr
 
 
 def _event(cls, wakeup: bool):
@@ -30,18 +31,29 @@ def _event(cls, wakeup: bool):
 
 @pytest.fixture
 def saved(monkeypatch, tmp_path):
+    # Proactive turns insert one record and update it with every later chain;
+    # rows holds the latest content of each record.
     rows = []
 
     async def insert(**kwargs):
         rows.append(kwargs["content"])
+        return SimpleNamespace(id=len(rows) - 1)
+
+    async def update(record_id, content=None):
+        rows[record_id] = content
 
     monkeypatch.setattr(
         webchat_adapter,
         "db_helper",
-        SimpleNamespace(insert_platform_message_history=insert, insert_attachment=None),
+        SimpleNamespace(
+            insert_platform_message_history=insert,
+            update_platform_message_history=update,
+            insert_attachment=None,
+        ),
     )
     adapter = object.__new__(WebChatAdapter)
     adapter.attachments_dir = tmp_path
+    adapter._webchat_queue_mgr = WebChatQueueMgr()
     return adapter, rows
 
 
@@ -55,6 +67,31 @@ async def test_subagent_wakeup_reply_records_the_delivered_agents(saved):
         streaming_response_event.reset(token)
     assert rows[0]["subagent_results"] == ["aa11", "bb22"]
     assert rows[0]["message"][0]["text"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_marker_survives_later_chains_of_the_same_wakeup_turn(saved):
+    from astrbot.core.message.components import Json
+
+    adapter, rows = saved
+    token = streaming_response_event.set(_event(AgentWakeupEvent, True))
+    try:
+        for chain in (
+            MessageChain(type="tool_call", chain=[Json(data={"id": "c", "name": "t"})]),
+            MessageChain(
+                type="tool_call_result",
+                chain=[Json(data={"id": "c", "result": "ok", "ts": 1})],
+            ),
+            MessageChain().message("done"),
+            MessageChain(type="proactive_end", chain=[]),
+        ):
+            await adapter._save_proactive_message("s", chain)
+    finally:
+        streaming_response_event.reset(token)
+    # One record for the whole turn, still carrying the marker.
+    assert len(rows) == 1
+    assert rows[0]["subagent_results"] == ["aa11", "bb22"]
+    assert [part["type"] for part in rows[0]["message"]] == ["tool_call", "plain"]
 
 
 @pytest.mark.asyncio

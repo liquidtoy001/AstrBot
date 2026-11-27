@@ -335,6 +335,10 @@ class SendMessageToUserTool(FunctionTool[AstrAgentContext]):
                 return f"error: invalid session: {session}"
 
         message_chain = MessageChain(chain=components)
+        if getattr(context.context, "is_subagent", False):
+            # Lets a platform keep it apart from the main reply (ChatUI holds
+            # it until a reply that is still streaming has been saved).
+            message_chain.type = "subagent_message"
         try:
             send_to_user = prepare_tool_output(
                 context.context, message_chain, target_umo=str(target_session)

@@ -60,9 +60,11 @@ export function messagesHarness(prefs = {}) {
           sendStreamUrl: () => "/send",
           regenerateMessageUrl: () => "/regenerate",
           unifiedWebSocketUrl: () => "ws://test.invalid",
+          sessionEventsUrl: (id) => `/events/${id}`,
         },
         fileApi: {},
       },
+      "event-source-polyfill": { EventSourcePolyfill: class { close() {} } },
       "@/api/http": {
         fetchWithAuth: (url, request) =>
           new Promise((resolve) => requests.push({ url, request, resolve })),

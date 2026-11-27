@@ -105,6 +105,23 @@ async def test_output_observers_do_not_change_delivery_or_history(sdk, send_to_u
 
 
 @pytest.mark.asyncio
+async def test_webchat_wakeup_finalizes_proactive_history(sdk):
+    from astrbot.core.platform.platform_metadata import PlatformMetadata
+
+    sdk.context.platform_manager.platform_insts[0].meta = lambda: PlatformMetadata(
+        id="test", name="webchat", description="Test"
+    )
+    run = await sdk.context.agent.run_turn(
+        umo=sdk.event.unified_msg_origin,
+        input_message=[PlainInput(text="Finish reminder")], send_to_user=True,
+    )
+    assert (await asyncio.wait_for(run.result(), 3)).status == TurnStatus.COMPLETED
+    chains = [call.args[1] for call in sdk.platform_send.await_args_list]
+    assert chains[-1].type == "proactive_end"
+    assert sum(chain.type == "proactive_end" for chain in chains) == 1
+
+
+@pytest.mark.asyncio
 async def test_follow_up_queues_and_retains_conversation_and_output_policy(sdk):
     """Bind follow-ups to their original conversation and read newly saved history."""
     entered, release = asyncio.Queue(), asyncio.Event()

@@ -35,6 +35,8 @@ for (const reply of [false, true]) {
         action = handler;
       },
       onBeforeUnmount() {},
+      // The idle history subscription is not part of this test.
+      watch() {},
       useI18n: () => ({ locale: ref("zh-CN") }),
       viewActionKey: Symbol(),
       fetchWithAuth: async (url) => {

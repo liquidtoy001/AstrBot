@@ -1690,6 +1690,16 @@ export type UndoChatFileChangeResponse = (SuccessEnvelope);
 
 export type UndoChatFileChangeError = (unknown);
 
+export type SubscribeChatSessionHistoryData = {
+    path: {
+        session_id: string;
+    };
+};
+
+export type SubscribeChatSessionHistoryResponse = (string);
+
+export type SubscribeChatSessionHistoryError = (unknown);
+
 export type ListChatSubagentsData = {
     path: {
         session_id: string;

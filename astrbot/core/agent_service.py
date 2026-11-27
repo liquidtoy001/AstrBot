@@ -34,6 +34,7 @@ from astrbot.core.agent_input import prepare_agent_input
 from astrbot.core.agent_output import deliver_agent_turn
 from astrbot.core.log import log_context
 from astrbot.core.message import components as Comp
+from astrbot.core.message.message_event_result import MessageChain
 from astrbot.core.platform.agent_wakeup_event import AgentWakeupEvent
 from astrbot.core.platform.astr_message_event import (
     AstrMessageEvent,
@@ -533,6 +534,11 @@ class AgentService:
                 )
                 if not turn.done:
                     await turn.cancel()
+                if run.send_to_user and event.get_platform_name() == "webchat":
+                    try:
+                        await event.send(MessageChain(chain=[], type="proactive_end"))
+                    except Exception as exc:
+                        logger.warning(f"Failed to finalize proactive history: {exc}")
             self._runs.discard(run)
 
     async def close(self) -> None:
