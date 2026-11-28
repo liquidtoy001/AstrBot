@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 import uuid
 from collections.abc import AsyncIterator
 from copy import deepcopy
@@ -14,9 +15,25 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from astrbot.core import logger, sp
+from astrbot.core.agent.context.compressor import LLMSummaryCompressor
+from astrbot.core.agent.context.round_utils import split_into_rounds
+from astrbot.core.agent.context.token_counter import EstimateTokenCounter
+from astrbot.core.agent.message import dump_messages, load_messages
+from astrbot.core.astr_agent_runtime.permission_mode import (
+    conversation_key,
+    set_conversation_permission_mode,
+)
+from astrbot.core.astr_agent_runtime.subagents.store import AgentScope
+from astrbot.core.astr_agent_runtime.tools.computer_tools.file_undo import (
+    clear_conversation_changes,
+)
+from astrbot.core.config.agent_runner import resolve_context_compression_config
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.db import BaseDatabase
-from astrbot.core.db.conversation import ContextUnavailableError
+from astrbot.core.db.conversation import (
+    ContextUnavailableError,
+    ConversationConflictError,
+)
 from astrbot.core.platform.message_type import MessageType
 from astrbot.core.platform.sources.webchat.message_parts_helper import (
     build_webchat_message_parts,
@@ -26,9 +43,12 @@ from astrbot.core.platform.sources.webchat.message_parts_helper import (
     webchat_message_parts_have_content,
 )
 from astrbot.core.platform.sources.webchat.request_flags import (
+    resolve_webchat_chat_options,
     resolve_webchat_request_flags,
 )
 from astrbot.core.platform.sources.webchat.webchat_queue_mgr import webchat_queue_mgr
+from astrbot.core.provider.entities import REASONING_EFFORTS, ProviderType
+from astrbot.core.session_overrides import get_overrides
 from astrbot.core.utils.active_event_registry import active_event_registry
 from astrbot.core.utils.astrbot_path import (
     get_astrbot_data_path,
@@ -42,6 +62,11 @@ from astrbot.core.utils.media_utils import (
     detect_image_mime_type_async,
 )
 from astrbot.core.utils.upload import UploadTooLargeError, save_upload_stream
+from astrbot.core.workspace import API_KEY_USERNAME_PREFIX
+from astrbot.dashboard.services.chatui_project_service import (
+    ChatUIProjectService,
+    ChatUIProjectServiceError,
+)
 from astrbot.dashboard.services.chunked_upload_service import (
     ChunkedUploadError,
     ChunkedUploadService,
@@ -128,6 +153,12 @@ def normalize_reasoning_message_parts(
         if not isinstance(part, dict):
             continue
         copied = dict(part)
+        if copied.get("type") == "actionrow" and isinstance(
+            copied.get("expires_at"), (int, float)
+        ):
+            # The client anchors the deadline on its own clock (see
+            # webchat_event): send the time left, not only the server time.
+            copied["expires_in"] = max(0, copied["expires_at"] - time.time())
         if copied.get("type") == "reasoning":
             copied = {"type": "think", "think": copied.get("text", "")}
         parts.append(copied)
@@ -222,6 +253,18 @@ class BotMessageAccumulator:
         if chain_type == "tool_call_result":
             self._flush_pending_text()
             self._store_tool_call_result(result_text)
+            return result_text
+
+        if chain_type == "approval_result":
+            # Record the backend's decision on the approval card it belongs to.
+            result = self._parse_json_object(result_text) or {}
+            for part in self.parts:
+                if (
+                    part.get("type") == "actionrow"
+                    and part.get("tool_call_id")
+                    and part.get("tool_call_id") == result.get("tool_call_id")
+                ):
+                    part["outcome"] = result.get("outcome")
             return result_text
 
         if chain_type == "reasoning":
@@ -325,6 +368,8 @@ class BotMessageAccumulator:
             tool_call = {"id": tool_call_id}
             self.parts.append({"type": "tool_call", "tool_calls": [tool_call]})
         tool_call["result"] = tool_result.get("result")
+        if tool_result.get("file_change"):
+            tool_call["file_change"] = tool_result["file_change"]
         tool_call["finished_ts"] = tool_result.get("ts")
 
     @staticmethod
@@ -459,8 +504,19 @@ def serialize_history_entry(history) -> dict:
         Dict with all model fields plus created_at/updated_at serialized as
         UTC-aware ISO strings (e.g. ``2026-07-06T04:00:00+00:00``).
     """
+    serialized = history.model_dump()
+    content = serialized.get("content")
+    parts = content.get("message") if isinstance(content, dict) else None
+    for part in parts if isinstance(parts, list) else []:
+        # Time left on a button deadline, recomputed whenever history is served.
+        if (
+            isinstance(part, dict)
+            and part.get("type") == "actionrow"
+            and isinstance(part.get("expires_at"), (int, float))
+        ):
+            part["expires_in"] = max(0, part["expires_at"] - time.time())
     return {
-        **history.model_dump(),
+        **serialized,
         "created_at": to_utc_isoformat(history.created_at),
         "updated_at": to_utc_isoformat(history.updated_at),
     }
@@ -924,7 +980,11 @@ class ChatService:
                 offset_sec=99999999,
             )
             webchat_queue_mgr.remove_queues(thread_id)
+            await asyncio.to_thread(
+                clear_conversation_changes, creator, f"webchat!{creator}!{thread_id}"
+            )
             self.running_convs.pop(thread_id, None)
+            set_conversation_permission_mode(conversation_key(creator, thread_id), None)
 
     async def save_bot_message(
         self,
@@ -1382,6 +1442,7 @@ class ChatService:
         session_id = post_data.get("session_id", post_data.get("conversation_id"))
         selected_provider = post_data.get("selected_provider")
         selected_model = post_data.get("selected_model")
+        chat_options = resolve_webchat_chat_options(post_data)
         flags = resolve_webchat_request_flags(post_data)
         platform_history_id = post_data.get("_platform_history_id") or "webchat"
         thread_selected_text = post_data.get("_thread_selected_text")
@@ -1491,6 +1552,7 @@ class ChatService:
                         "message": message_parts,
                         "selected_provider": selected_provider,
                         "selected_model": selected_model,
+                        **chat_options,
                         "selected_stt_provider": post_data.get("selected_stt_provider"),
                         "selected_tts_provider": post_data.get("selected_tts_provider"),
                         "persona_prompt": post_data.get("persona_prompt"),
@@ -1526,6 +1588,285 @@ class ChatService:
         unified_msg_origin = build_webchat_unified_msg_origin(session)
         stopped_count = active_event_registry.request_agent_stop_all(unified_msg_origin)
         return {"stopped_count": stopped_count}
+
+    async def _owned_scope(self, username: str, session_id: str) -> AgentScope:
+        """Resolve the conversation scope of a ChatUI session its user owns.
+
+        Args:
+            username: Dashboard user.
+            session_id: ChatUI session ID.
+
+        Returns:
+            The session's UMO and current conversation ID (empty if none yet).
+
+        Raises:
+            ChatServiceError: If the session is missing or owned by someone else.
+        """
+        session = await self.db.get_platform_session_by_id(session_id)
+        if not session:
+            raise ChatServiceError(f"Session {session_id} not found")
+        if session.creator != username:
+            raise ChatServiceError("Permission denied")
+        umo = build_webchat_unified_msg_origin(session)
+        manager = self.core_lifecycle.conversation_manager
+        return AgentScope(umo, await manager.get_curr_conversation_id(umo) or "")
+
+    async def list_subagents(self, username: str, session_id: str) -> dict:
+        """List the sub-agent sessions owned by a ChatUI conversation.
+
+        Combines the persisted agent record (state, task, usage, result) with
+        the native runtime's private conversation (provider, tools, latest
+        context usage) when it exists.
+
+        Args:
+            username: Dashboard user; must own the session.
+            session_id: ChatUI session ID.
+
+        Returns:
+            Whether sub-agents are enabled, their limits, the agents newest
+            first, and the server clock for elapsed-time display.
+        """
+        scope = await self._owned_scope(username, session_id)
+        core = self.core_lifecycle
+        conf = core.astrbot_config_mgr.get_conf(scope.umo)
+        policy = conf.get("agent", {}).get("config", {}).get("subagents", {})
+        config_names = {c.config_id: c.name for c in await core.agent_configs.list()}
+        agents = []
+        for agent in core.subagents.store.list(scope):
+            item = agent.describe(result=True)
+            config = agent.options.get("config", {})
+            item.update(
+                config_id=agent.options.get("config_id"),
+                config_name=config_names.get(agent.options.get("config_id")),
+                persona_id=config.get("persona", {}).get("persona_id") or None,
+                provider_id=config.get("model", {}).get("provider_id") or None,
+                turns=len(agent.turns),
+            )
+            # One primary-key read per sub-agent of this conversation; the batch
+            # query cannot filter by key and would load every user's sessions.
+            row = await self.db.get_preference(
+                "subagent_native", "conversation", agent.conversation_id
+            )
+            native = row.value if row is not None else {}
+            if native.get("umo") == scope.umo:
+                item.update(
+                    provider_id=native.get("provider_id") or item["provider_id"],
+                    tools=native.get("tools"),
+                    instructions=str(native.get("instructions") or "")[:300],
+                    context_tokens=native.get("token_usage") or 0,
+                )
+            provider = core.provider_manager.inst_map.get(item["provider_id"] or "")
+            item["model"] = provider.get_model() if provider else None
+            # Thinking level only when the sub-agent's provider config states one.
+            provider_config = provider.provider_config if provider else {}
+            thinking = provider_config.get("anth_thinking_config") or {}
+            extra = provider_config.get("custom_extra_body") or {}
+            reasoning = extra.get("reasoning")
+            effort = (
+                (thinking.get("effort") if thinking.get("type") == "adaptive" else None)
+                or extra.get("reasoning_effort")
+                or (reasoning.get("effort") if isinstance(reasoning, dict) else None)
+            )
+            item["thinking"] = effort if effort in REASONING_EFFORTS else None
+            for key in ("task", "result", "error"):
+                if isinstance(item.get(key), str):
+                    item[key] = item[key][:500]
+            agents.append(item)
+        agents.sort(key=lambda item: item["created_at"], reverse=True)
+        return {
+            "enabled": bool(policy.get("enabled")),
+            "max_concurrent": policy.get("max_concurrent_agents"),
+            "task_timeout": policy.get("task_timeout"),
+            "agents": agents,
+            "server_time": time.time(),
+        }
+
+    async def cancel_subagent(
+        self, username: str, session_id: str, agent_id: str
+    ) -> dict:
+        """Stop a sub-agent of a ChatUI conversation; its session stays reusable.
+
+        Args:
+            username: Dashboard user; must own the session.
+            session_id: ChatUI session ID.
+            agent_id: Public agent ID.
+
+        Returns:
+            The agent's state after cancellation.
+
+        Raises:
+            ChatServiceError: If the agent is unknown for this conversation.
+        """
+        scope = await self._owned_scope(username, session_id)
+        try:
+            return await self.core_lifecycle.subagents.cancel_owned(scope, agent_id)
+        except ValueError as exc:
+            raise ChatServiceError(str(exc)) from exc
+
+    async def get_session_settings(self, username: str, session_id: str) -> dict:
+        """Return the config profile and persona state of a ChatUI conversation.
+
+        Args:
+            username: Dashboard user; must own the session.
+            session_id: ChatUI session ID.
+
+        Returns:
+            Config profile id and name, the provider used when ChatUI sends no
+            explicit model, and the persona chosen for this conversation
+            (``None`` follows the profile default, ``"[%None]"`` disables it),
+            the profile default, and available persona names.
+        """
+        scope = await self._owned_scope(username, session_id)
+        core = self.core_lifecycle
+        info = core.astrbot_config_mgr.get_conf_info(scope.umo)
+        agent = core.astrbot_config_mgr.confs[info["id"]].get("agent", {})
+        config = agent.get("config", {})
+        native = agent.get("runtime") == "astrbot"
+        persona_path = (
+            "agent.config.persona.persona_id" if native else "agent.config.persona_id"
+        )
+        provider = await core.provider_manager.get_using_provider_async(
+            ProviderType.CHAT_COMPLETION, scope.umo
+        )
+        return {
+            "config_id": info.get("id"),
+            "config_name": info.get("name"),
+            "chat_provider": {
+                "id": provider.provider_config.get("id"),
+                "model": provider.get_model(),
+            }
+            if provider
+            else None,
+            "persona": {
+                "conversation": (await get_overrides(scope.umo)).get(persona_path),
+                "default": (config.get("persona", {}) if native else config).get(
+                    "persona_id", "default"
+                ),
+                "options": [p["name"] for p in core.persona_mgr.personas_v3],
+            },
+        }
+
+    async def set_session_persona(
+        self, username: str, session_id: str, persona_id: str
+    ) -> dict:
+        """Set the persona of a ChatUI conversation (its session override).
+
+        Args:
+            username: Dashboard user; must own the session.
+            session_id: ChatUI session ID.
+            persona_id: An existing persona name, or ``"[%None]"`` for none.
+
+        Returns:
+            The updated session settings.
+
+        Raises:
+            ChatServiceError: If the persona is unknown.
+        """
+        scope = await self._owned_scope(username, session_id)
+        core = self.core_lifecycle
+        if persona_id != "[%None]" and persona_id not in {
+            p["name"] for p in core.persona_mgr.personas_v3
+        }:
+            raise ChatServiceError("Unknown persona")
+        manager = core.conversation_manager
+        conversation_id = scope.conversation_id or await manager.new_conversation(
+            scope.umo, platform_id="webchat"
+        )
+        # Updating the conversation writes the session override that request
+        # handling reads, also for a conversation created just now.
+        await manager.update_conversation(
+            scope.umo, conversation_id, persona_id=persona_id
+        )
+        return await self.get_session_settings(username, session_id)
+
+    async def compact_session(self, username: str, session_id: str) -> dict:
+        """Summarize the earlier history of a ChatUI conversation right away.
+
+        The latest complete round is kept verbatim. Nothing is written unless
+        the summary makes the context smaller, and the write is rejected if a
+        run started or the conversation changed while the summary was being
+        generated. Only the model context changes; the chat display stays.
+
+        Args:
+            username: Dashboard user; must own the session.
+            session_id: ChatUI session ID.
+
+        Returns:
+            Estimated token counts before and after.
+
+        Raises:
+            ChatServiceError: If a reply is running, the history is too short,
+                or the summary failed or did not help.
+        """
+        scope = await self._owned_scope(username, session_id)
+        busy = ChatServiceError("A reply is still running; compact after it ends")
+        # Any running turn (SSE, WebSocket, a scheduled task or a sub-agent
+        # wake-up) holds the history position a compaction would invalidate.
+        if active_event_registry.has_active_execution(scope.umo) or any(
+            (run := self.chat_runs.get(run_id)) and run.task and not run.task.done()
+            for run_id in self.chat_runs_by_session.get(session_id, set())
+        ):
+            raise busy
+        store = self.db.conversation_store
+        snapshot = (
+            await store.read(scope.conversation_id) if scope.conversation_id else None
+        )
+        if snapshot is None:
+            raise ChatServiceError("This conversation has no history yet")
+        messages = load_messages(snapshot.messages)
+        if len(split_into_rounds(messages)) < 2:
+            raise ChatServiceError("Not enough history to compact")
+
+        core = self.core_lifecycle
+        compression = resolve_context_compression_config(
+            core.astrbot_config_mgr.get_conf(scope.umo)
+            .get("agent", {})
+            .get("config", {})
+            .get("compression", {})
+        )
+        provider = core.provider_manager.inst_map.get(
+            compression["llm_compress_provider_id"] or ""
+        ) or await core.provider_manager.get_using_provider_async(
+            ProviderType.CHAT_COMPLETION, scope.umo
+        )
+        if provider is None:
+            raise ChatServiceError("No model is available for compaction")
+        counter = EstimateTokenCounter()
+        compacted = await LLMSummaryCompressor(
+            provider=provider,
+            # A positive ratio always keeps the latest complete round exact.
+            keep_recent_ratio=max(
+                float(compression["llm_compress_keep_recent_ratio"] or 0.15), 0.01
+            ),
+            instruction_text=compression["llm_compress_instruction"] or None,
+            token_counter=counter,
+        )(messages)
+        before = counter.count_tokens(messages)
+        after = counter.count_tokens(compacted)
+        if compacted is messages or after >= before:
+            raise ChatServiceError("The summary did not make the context smaller")
+        if active_event_registry.has_active_execution(scope.umo):
+            raise busy
+        try:
+            await store.append(
+                scope.conversation_id,
+                [
+                    {
+                        "type": "conversation.updated",
+                        "payload": {"changes": {}, "token_usage": 0},
+                    }
+                ],
+                history=dump_messages(compacted),
+                reason="compaction",
+                origin="user",
+                expected_head=snapshot.revision.head_seq,
+                expected_leaf=snapshot.revision.leaf_event_id,
+            )
+        except ConversationConflictError as exc:
+            raise ChatServiceError(
+                "The conversation changed while compacting; try again"
+            ) from exc
+        return {"before": before, "after": after}
 
     async def stop_session_from_dashboard_payload(
         self,
@@ -1587,6 +1928,13 @@ class ChatService:
 
         if session.platform_id == "webchat":
             webchat_queue_mgr.remove_queues(session_id)
+            set_conversation_permission_mode(
+                conversation_key(username, session_id), None
+            )
+            # Undo snapshots of a deleted conversation can no longer be used.
+            await asyncio.to_thread(
+                clear_conversation_changes, username, f"webchat!{username}!{session_id}"
+            )
 
         await self.db.delete_platform_session(session_id)
         await asyncio.to_thread(
@@ -1717,6 +2065,10 @@ class ChatService:
                     "platform_id": session.platform_id,
                     "creator": session.creator,
                     "display_name": session.display_name,
+                    "workspace_path": session.workspace_path,
+                    "pinned": session.pinned,
+                    "project_id": item["project_id"],
+                    "project_title": item["project_title"],
                     "is_group": session.is_group,
                     "created_at": to_utc_isoformat(session.created_at),
                     "updated_at": to_utc_isoformat(session.updated_at),
@@ -1875,6 +2227,8 @@ class ChatService:
                 "platform_id": session.platform_id,
                 "creator": session.creator,
                 "display_name": session.display_name,
+                "workspace_path": session.workspace_path,
+                "pinned": session.pinned,
                 "is_group": session.is_group,
                 "created_at": to_utc_isoformat(session.created_at),
                 "updated_at": to_utc_isoformat(session.updated_at),
@@ -2045,6 +2399,7 @@ class ChatService:
             "locale": data.get("locale"),
             "selected_provider": data.get("selected_provider"),
             "selected_model": data.get("selected_model"),
+            **resolve_webchat_chat_options(data),
             "_platform_history_id": "webchat_thread",
             "_thread_selected_text": thread.selected_text,
             "_skip_user_history": is_button_interaction,
@@ -2223,6 +2578,7 @@ class ChatService:
             "locale": data.get("locale"),
             "selected_provider": data.get("selected_provider"),
             "selected_model": data.get("selected_model"),
+            **resolve_webchat_chat_options(data),
             "_skip_user_history": True,
             "_turn_id": replacement.turn_id,
         }
@@ -2237,21 +2593,55 @@ class ChatService:
             self._dashboard_payload(payload),
         )
 
-    async def update_session_display_name(
+    async def update_session(
         self,
         username: str,
         session_id: str,
         display_name,
+        workspace_path: str | None = None,
+        pinned: bool | None = None,
     ) -> dict:
+        """Update the display name, workspace path and pin of an owned session.
+
+        Args:
+            username: Dashboard username or API key identity.
+            session_id: ChatUI session ID.
+            display_name: New display name, or None to keep the current one.
+            workspace_path: Workspace path of this conversation, written like a
+                project's custom workspace path. An empty string restores the
+                project or default workspace; None keeps the current value.
+            pinned: Whether the conversation is pinned; None keeps the state.
+
+        Returns:
+            An empty dict.
+
+        Raises:
+            ChatServiceError: If the session is inaccessible or the workspace
+                path is not allowed or not usable.
+        """
         session = await self.db.get_platform_session_by_id(session_id)
         if not session:
             raise ChatServiceError(f"Session {session_id} not found")
         if session.creator != username:
             raise ChatServiceError("Permission denied")
 
+        if workspace_path is not None:
+            workspace_path = workspace_path.strip()
+            if workspace_path and username.startswith(API_KEY_USERNAME_PREFIX):
+                raise ChatServiceError("API key sessions cannot use custom workspaces")
+            if workspace_path:
+                try:
+                    ChatUIProjectService._normalize_workspace_config(
+                        {"workspace_type": "custom", "workspace_path": workspace_path}
+                    )
+                except ChatUIProjectServiceError as exc:
+                    raise ChatServiceError(str(exc)) from exc
+
         await self.db.update_platform_session(
             session_id=session_id,
             display_name=display_name,
+            workspace_path=workspace_path,
+            pinned=pinned,
         )
         return {}
 
@@ -2267,9 +2657,7 @@ class ChatService:
             raise ChatServiceError("Missing key: session_id")
         if display_name is None:
             raise ChatServiceError("Missing key: display_name")
-        return await self.update_session_display_name(
-            username, session_id, display_name
-        )
+        return await self.update_session(username, session_id, display_name)
 
     @staticmethod
     def _dashboard_payload(payload: object) -> dict:

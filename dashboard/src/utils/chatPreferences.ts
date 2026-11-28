@@ -23,6 +23,7 @@ export interface ChatPreferences {
     expandedProjectIds?: string[];
     projectsExpanded?: boolean;
     sessionsExpanded?: boolean;
+    sidebarTab?: "chats" | "bots";
     navigationInSidebar?: boolean;
     sidebarWidth?: number;
     draft?: string;
@@ -34,6 +35,8 @@ export interface ChatPreferences {
       provider?: { providerId: string; modelName: string };
       draft?: string;
       workbench?: WorkbenchLayout;
+      // Per-conversation request options (see chatSessionPrefs.mjs).
+      options?: Record<string, unknown>;
     }
   >;
 }

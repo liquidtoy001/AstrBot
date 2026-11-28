@@ -82,7 +82,7 @@ from ..message import (
 from ..output import OutputComponent, PlainOutput, ReasoningOutput
 from ..response import AgentResponse, AgentStats
 from ..run_context import ContextWrapper, TContext
-from ..tool_executor import BaseFunctionToolExecutor
+from ..tool_executor import CURRENT_TOOL_CALL_ID, BaseFunctionToolExecutor
 from .base import AgentState, BaseAgentRunner
 
 
@@ -287,6 +287,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         tool_result_overflow_dir: str | None = None,
         read_tool: FunctionTool | None = None,
         max_context_tokens: int | None = None,
+        compress_trigger_tokens: int = 0,
         conversation_event_sink: Callable[[AgentResponse], Awaitable[bool]]
         | None = None,
         **kwargs: T.Any,
@@ -309,7 +310,10 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         self.tool_result_overflow_dir = tool_result_overflow_dir
         self.read_tool = read_tool
         self._tool_result_token_counter = EstimateTokenCounter()
+        self.compaction_count = 0
+        """How many times this run compressed or truncated its context."""
         self.request_context_manager_config = ContextConfig(
+            trigger_tokens=compress_trigger_tokens,
             # <=0 disables token-based guarding.
             max_context_tokens=(
                 max_context_tokens
@@ -767,6 +771,12 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         if include_model:
             # For primary provider we keep explicit model selection if provided.
             payload["model"] = self.req.model
+            # Per-request effort only targets the primary (user-selected)
+            # provider; fallbacks may be a different provider type.
+            if getattr(self.req, "reasoning_effort", None):
+                payload["reasoning_effort"] = self.req.reasoning_effort
+            if self.req.fast_mode and self.provider.supports_fast_mode(self.req.model):
+                payload["fast_mode"] = True
         async with aclosing(
             self._recorded_responses(
                 payload, contexts=self.run_context.messages, streaming=self.streaming
@@ -1272,6 +1282,12 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         ):
             yield self._context_response(reason="compaction", origin="system")
         self._simple_print_message_role("[AftCompact]", self.run_context.messages)
+        if (
+            processed_messages is not previous_messages
+            or self.request_context_manager.revision != context_revision
+        ):
+            # Read with the usage of the next request.
+            self.compaction_count += 1
 
         async with aclosing(self._iter_llm_responses_with_fallback()) as responses:
             async for llm_response in responses:
@@ -2121,6 +2137,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             )
         self._tool_execution_started = True
         executor = None
+        call_token = CURRENT_TOOL_CALL_ID.set(call_id)
         try:
             executor = self._iter_tool_executor_results(
                 self.tool_executor.execute(
@@ -2178,6 +2195,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             error = RuntimeErrorInfo(code=type(exc).__name__, message=str(exc))
             raise
         finally:
+            CURRENT_TOOL_CALL_ID.reset(call_token)
             if executor is not None:
                 await self._close_executor(executor)
             if self._events.active:

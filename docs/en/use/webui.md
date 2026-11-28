@@ -23,6 +23,8 @@ These paths use the current default sidebar with a fixed menu order. Extension i
 | System Settings → Appearance → Customize Sidebar | Removed; the sidebar uses the default menu layout |
 | Custom Rules / Session Management | Config → Manage session mappings; old links redirect automatically |
 | Future Tasks / SubAgents | Future Tasks remains under Extensions; subagents are under Config → AI → Capabilities → Subagents |
+| ChatUI upper-right `⋮ Options` (language, theme, Update AstrBot, Change account, Log out) | ChatUI bottom-left `Settings → General` (desktop; phones and other pages keep the upper-right menu) |
+| ChatUI top bar **Bot** switch (between the Session and workbench buttons) | First of the top bar buttons on the right: Bot, project files, Session, workbench (desktop) |
 
 Old log, trace, conversation, and statistics URLs still redirect to the corresponding tabs. Agent runners are now saved in each profile; they are no longer created as model providers. See [Agent Execution Mode](./agent-runner.md) for the setup steps.
 
@@ -92,14 +94,128 @@ ChatUI supports these common workflows:
   If the list does not fill the sidebar, more pages load automatically. Opening an older conversation by URL keeps its title and selected sidebar entry visible before its page loads.
 - On desktop, drag the sidebar's right edge to resize it (200–480 px); double-click the edge to restore the default width. The width is saved in the current browser and cannot be changed while the sidebar is collapsed to the rail.
 - Create, rename, and delete conversations, and switch previous conversations from the sidebar; you can also rename the current conversation in place by double-clicking its title in the middle of the header (or focusing the title and pressing Enter or F2).
-- Select the config profile, model provider, and model on the chat page; if Provider session separation is enabled, you can also choose a model for the current session only.
+- **Settings → General** at the bottom left switches theme and language, checks for updates, changes the account and logs out; the **Settings** button shows a dot when an update is available. Desktop ChatUI no longer shows the **Options** menu in the header.
+- Move a conversation into or out of a project and give a single conversation its own workspace; see [Conversation project and workspace](#conversation-project-and-workspace) below.
+- Select the config profile, model provider, and model on the chat page; if Provider session separation is enabled, you can also choose a model for the current session only. The model button shows only the model name (hover to see the full provider ID), followed by the thinking level and a "Fast" chip.
+- Choose a thinking level (low / medium / high) for the current conversation at the top of the model selector; see [Thinking level](#thinking-level) below. Supported models also offer [Fast mode](#fast-mode).
+- Choose a permission mode for the current conversation (Workspace / Ask for approval / Full access) next to **+** in the input box. Tools that need approval show an approval card above the input box, and the outcome stays in the reply. See [Tool approval and permission modes](./tool-approval.md).
 - Send text, images, files, and voice input; uploaded attachments show previews and use file signature checks to help identify file types.
-- View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics.
+- See the changes the model made to local files and undo a single change; see [File changes and undo](#file-changes-and-undo) below.
+- View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics. In a reply's run details, the title of a thinking block also counts commands run, files edited, sub-agents started, and other tool calls. Tool cards name the command that ran or the file that changed. A reply that started sub-agents shows one chip per sub-agent below it, marked with a star whose color identifies that sub-agent here and in the **Session** panel; select a chip to find it in the **Session** panel. When the model replies to returned sub-agent results, that reply is shown in the same bubble, below the reply that started those sub-agents, with one set of actions; it stays a separate bubble if a new user message or another proactive message (such as a scheduled reminder) came in between. Copying the bubble copies all of it, and regenerating reruns the turn that started the sub-agents.
+- When a reply fails, an error card says why and how to fix it. Besides a missing or unavailable model and connection problems, it recognises a rejected API key, a model that is not found, a model that needs the OpenAI Responses provider type for tool calls (each with a **Configure models** button), and a rate limit or quota.
+- Select the **Session** button at the right of the top bar (or select a sub-agent chip under a reply) to open the Session panel on the right below the top bar (it shares that side with the workbench and the project files, thread and references panels, one at a time; the button stays highlighted while the panel is open, and selecting it again or the card's X closes it) and see, for the current conversation:
+  - **This conversation**: the model and config profile in use, and the persona. Switching the persona here writes the conversation's session override, the same setting as **Config → Manage session mappings → Overrides → Persona**.
+  - **Context**: the context used by the latest request, split into system prompt, tool definitions, messages, tool results, and reasoning (the parts are character-based estimates scaled to the reported total); this conversation's total input, cache-hit share, and output; and how often this conversation compressed or truncated its context.
+  - **Auto-compact threshold**: an earlier compression point for this conversation only: Auto (about 82% of the model window) or 50%, 40%, or 30% of the window. The config profile is not changed. Levels below the current usage would compress at once and are disabled. The threshold never goes below the larger of 8192 tokens and 20% of the window. Like the thinking level, the choice is stored per conversation in this browser, is removed when the conversation is deleted or you log out, and is sent with every request as `compact_threshold`.
+  - **Compact conversation**: summarizes the earlier context right away, keeps the latest round verbatim, and leaves the chat display unchanged. It is unavailable while a reply runs or with fewer than two rounds of history, and writes only when the context gets smaller. See [Context Compression](./context-compress.md).
+  - **File changes**: files the model changed in this conversation, with added and removed lines per path; undone changes are not counted. Only file tool calls that carry a change preview appear, and the section is hidden when there are none.
+  - **Sub-agents**: this conversation's sub-agents, how long they have run, and a stop button; see [Subagents](./subagent.md).
 - Copy or regenerate existing replies, including regenerating with another model.
 - Edit a user message and continue generation from that point, or start a thread from a specific excerpt.
 - Switch between streaming/normal response modes and SSE/WebSocket transport modes.
+- In ChatUI **Settings → Subagents**, edit the **Subagents** group of the config profile used by the conversation, the same group as on the config page, and select **Save**. These are profile settings: bot platforms using the same profile are affected too. **Create ChatUI profile** copies the current config into a "ChatUI" profile and routes all ChatUI conversations to it (route `webchat::`, except conversations with an explicitly chosen profile), so later changes no longer affect bots. Persona, context management, and computer use settings are on the config page (**Open full config page**); the conversation's persona can also be switched in the **Session** panel.
 
 To return to the model configured in the selected profile, open the model selector and choose **Default model** (**Follow the selected profile's default model**). This clears the override for the current conversation; other conversations retain their saved model choices. Logging out clears all saved ChatUI model choices in this browser.
+
+### Conversation project and workspace
+
+Right-click a conversation in the sidebar and choose **Edit conversation** (formerly the pencil button **Edit Session Name**, which could only rename). It has three fields:
+
+- **Session Name**: as before.
+- **Project**: choose a project to move the conversation into it, or **No project** to take it out.
+- **Workspace path**: the folder the Agent of this conversation uses to read and write files and run commands. Leave it empty to use the project's workspace; a conversation outside any project uses its own default folder. Enter an absolute local folder path, or the name of a subfolder of the AstrBot workspaces directory (`data/workspaces`), for example the folder another conversation or project already uses, so they share files. The folder must exist and be readable and writable. The value is written like a project's **Custom path** and takes priority over the project's workspace setting.
+
+You can also drag: drop a conversation on a project in the sidebar to move it there. A conversation inside a project can be dropped on another project, or back on the **Recent conversations** list to take it out of its project. A conversation belongs to at most one project.
+
+The workspace path is stored on the server, so other browsers, scheduled tasks and sub-agents use the same folder. Conversations created with an API key cannot set a workspace path. Changing the path does not move the files in the previous folder.
+
+### Sidebar right-click menus and pinning
+
+Right-clicking a conversation or a project in the sidebar opens ChatUI's own menu instead of the browser's default one:
+
+- Conversation: **Edit conversation**, **Move to project** (choose the target in the submenu, or **No project** to take it out), **Pin** / **Unpin**, **Delete this conversation**.
+- Project: **Edit Project**, **Pin** / **Unpin**, **Delete project**.
+
+The two buttons shown on hover are now **Pin** and delete. The former pencil button (edit) moved into the right-click menu:
+
+| Before | Now |
+| --- | --- |
+| Pencil button on a conversation | Right-click the conversation → **Edit conversation**, or double-click the conversation title in the header |
+| Pencil button on a project | Right-click the project → **Edit Project** |
+
+Pinned conversations are listed in a **Pinned** group at the top of the sidebar. A pinned conversation inside a project is listed there too, followed by its project name, and also comes first in its project with a pin mark next to its title; pinned projects come first in the project list. Pins are stored on the server, so they apply in every browser and on every device, and pinning does not change a conversation's last-activity time.
+
+Sidebar groups: **Pinned** at the top (only when something is pinned), then **Projects**, then **Recent conversations** (formerly **Conversations**; it lists the conversations that are in no project). The three group titles are shown in bold; a project is shown by its name only: the sidebar and the project page title no longer show the folder icon or an emoji, and the dialog for creating or editing a project no longer has the emoji button; the conversations inside a project are indented in smaller text.
+
+Outside the sidebar (messages, the input box and so on) the browser's default right-click menu still applies, for copying, pasting and similar actions.
+
+### Viewing bot sessions (read-only)
+
+The buttons at the top of the sidebar are, in order, **Model Configuration**, **Bot sessions**, **Chats** and **New Chat**. **Bot sessions** and **Chats** choose what is listed below, and the chosen one is highlighted. With the sidebar collapsed the four buttons show icons only, and choosing **Bot sessions** or **Chats** expands the sidebar.
+
+- **Chats**: the previous content, that is the pinned conversations, projects and recent conversations you created in ChatUI.
+- **Bot sessions**: the bot's sessions on other platforms (QQ, Telegram and so on), in three groups, **Private chats**, **Group chats** and **Other**, ordered by latest activity, with the platform ID after each name.
+
+Opening a bot session shows its conversation on the right, for viewing only:
+
+- It shows the context the model sees in that session, not the full chat log. Earlier messages are missing after the context was compacted or reset, and messages that did not wake the bot are not included.
+- When a session has several conversations, the most recently active one is shown; switch with the select box above the messages.
+- It opens at the latest message. A long record shows the latest 200 messages first; choose **Show N earlier messages** above them to load more.
+- A session the bot knows no name for is shown by its session number (group or user number).
+- You cannot send messages from here, nor edit or delete. To change the title or persona, or to delete, keep using **Data & Logs → Conversations**.
+- Bot sessions cannot be pinned or put into a project.
+
+### Shared memory in a project
+
+The dialog for creating or editing a project has a new switch, **Share memory between conversations**, off by default. When it is on:
+
+- Every conversation in the project adds `MEMORY.md` from the project folder to the system prompt on each model request, so what one conversation recorded is visible to the other conversations in the project.
+- The system prompt tells the Agent where the file is and asks it to record what is worth keeping (decisions, preferences, lasting facts). The Agent writes with its file tools, so this needs the **Local** runtime. With other runtimes the Agent can only read the file, and you edit it yourself.
+- The file location is shown under the switch after the project has been saved once. With the **Shared project workspace** or **Custom path** workspace type the file is in that workspace folder; with **Per-session workspace** it is in `data/workspaces/project_<project ID>/`.
+- The file is plain Markdown that you can open and edit. Anything beyond 8000 characters is left out of the prompt, and the Agent is told to shorten the file.
+
+Note: in the **Workspace** permission mode the Agent can read and write only the workspace of the current conversation. If the project uses **Per-session workspace**, or a conversation has its own workspace path, the Agent cannot write the memory file (it still reads it). Use a shared project workspace if the Agent should record memory itself.
+
+Conversations outside a project and sessions on other platforms are not affected. Turning the switch off does not delete the file.
+
+### File changes and undo
+
+When the Agent runs in the local (`local`) computer runtime, the cards of the file write and file edit tools show the change in ChatUI: the file path (relative to the conversation workspace; outside it, `~` stands for the home directory), lines added and removed, and, when expanded, the changed region (up to 40 lines per side, marked as truncated beyond that). The model receives only the usual text result, not this preview.
+
+**Undo this change** on the card (**Undo (delete created file)** for a file the change created) restores the file to its content before the change, after a confirmation. The undo is refused, with the reason shown, unless:
+
+- the user asking is the owner of the conversation that made the change;
+- the file is still at the same place and has not been replaced by a symbolic link or moved;
+- the file content is still exactly what the change left (a file edited again afterwards cannot be undone).
+
+Each change can be undone once. The file is restored by writing a temporary file in the same folder and replacing the original, keeping its permissions. Files over 512 KB or not UTF-8 text show only the path, without a preview or undo; symbolic links get no undo.
+
+Undo records are kept under `chatui_file_undo` in the AstrBot data directory, up to the latest 300 (each keeps the full previous content, about 200 MB in the worst case); deleting a conversation or thread removes its records. Non-local runtimes such as the sandbox and platforms other than ChatUI do not show these cards.
+
+### Thinking level
+
+The **Thinking level** at the top of the model selector applies to the current conversation only and is shown after the model name. Every send, regenerate, and thread message carries it; the backend translates it into each provider type's own parameter and sends it only to the model selected for the request (never to fallback providers):
+
+| Provider type | What is sent |
+|---|---|
+| OpenAI-compatible (Chat Completions), including OpenRouter, AIHubMix, Groq, Kimi Code | `reasoning_effort` |
+| OpenAI Responses | `reasoning.effort` (other `reasoning` fields from the configuration are kept) |
+| xAI | `reasoning_effort`, with only the low and high levels |
+| Anthropic | Adaptive thinking with `output_config.effort` on Claude 4.6 and newer; a matching thinking budget (at most half of the output limit) on Claude 4.5 and older and on non-Claude compatible models |
+| Google Gemini | A thinking level on Gemini 3 and 4 (a level the model does not offer falls back to the model default); a thinking budget on Gemini 2.5 |
+
+Other provider types show no levels and keep their provider configuration. A new conversation starts at the default level (low) instead of inheriting the previous one. The choice is stored in this browser (one entry per conversation) and is removed when the conversation is deleted. It affects ChatUI only: provider configuration and other platforms are unchanged. Plugins can read or change `ProviderRequest.reasoning_effort` in `on_llm_request`.
+
+### Fast mode
+
+The **Fast mode** switch at the top of the model selector gives faster output in the current conversation, **billed at a higher price**. When it is on, "Fast" appears after the model name. The switch appears only where the provider offers it:
+
+| Provider | What is sent |
+|---|---|
+| The official OpenAI, xAI and OpenRouter APIs (`api.openai.com`, `api.x.ai`, `openrouter.ai`) | `service_tier: "priority"` |
+| Claude Opus 5.5, Fable 5.2 and Mythos 5.2 on the official Anthropic API (`api.anthropic.com`) | `speed: "fast"` |
+
+Other addresses (including third-party gateways) and other models do not show the switch, because they may ignore or reject the field. The backend decides support from the provider's API address and configured model (picking another model for the same provider hides the switch), and sends it only to the model selected for the request, never to fallback providers. Like the thinking level, the choice is stored per conversation in this browser, starts off in a new conversation, and is removed when the conversation is deleted or you log out. Plugins can read or change `ProviderRequest.fast_mode` in `on_llm_request`.
 
 > [!NOTE]
 > To keep message delivery ordered, keep only one ChatUI page open for the same browser session. If you open chat in multiple tabs, the system may ask you to reconnect.
@@ -267,7 +383,7 @@ You can enable/disable and rename each command.
 
 When AstrBot starts, it automatically checks if the admin panel needs updating. If it does, the first log entry (in yellow) will prompt you.
 
-In the browser WebUI, open `⋮ → Update AstrBot` in the upper-right corner, expand `Advanced settings`, and click `Download and Update` under `Update Dashboard to Latest Version Only`. The page refreshes automatically after a successful update. In the desktop app, the update entry opens the desktop application updater.
+In the browser WebUI, open `⋮ → Update AstrBot` in the upper-right corner (in desktop ChatUI, `Settings → General → Check for updates` at the bottom left), expand `Advanced settings`, and click `Download and Update` under `Update Dashboard to Latest Version Only`. The page refreshes automatically after a successful update. In the desktop app, the update entry opens the desktop application updater.
 
 You can also use the `/dashboard_update` command to manually update the admin panel (admin command).
 
@@ -286,9 +402,9 @@ Modify the `password` in the `dashboard` configuration in the data/cmd_config.js
 
 ## ChatUI workbench
 
-The workbench button at the right of the ChatUI header opens a reading and visualization area. Click **+** in its tab bar to open **New workbench**, then choose a registered plugin view. A context-usage view can follow the active session; tools and plugin messages can also open file previews directly.
+The workbench button at the right of the ChatUI header opens a reading and visualization area. Click **+** in its tab bar to open **New workbench**, then choose a registered plugin view (**+** is hidden while no plugin offers a view; it stays if the list fails to load, so **New workbench** can retry). A context-usage view can follow the active session; tools and plugin messages can also open file previews directly.
 
-Tabs sit in the main header. Drag the left divider to resize, expand for full-screen reading, or hide and reopen using the same header control. All tabs, including resident plugin views and New workbench, belong to their chat session. Switching sessions restores its tabs, selected view, and open/hidden state. This is a new entry point and does not replace standalone plugin pages in the extensions sidebar.
+The workbench opens on the right below the top bar, with its tabs, **+**, expand and close (X) buttons inside the panel; the top bar keeps the same icons whether it is open or not, and the workbench button stays highlighted while it is open (select it again to close). Drag the left divider to resize. Expand to fill the chat area; the left sidebar, the top bar and the window buttons stay usable, and the expand/restore button stays in place. Old to new: workbench tabs in the top bar → the top of the workbench panel; the hide button (panel icon) → the X at the panel's upper right, or the workbench button again. All tabs, including resident plugin views and New workbench, belong to their chat session. Switching sessions restores its tabs, selected view, and open/hidden state. This is a new entry point and does not replace standalone plugin pages in the extensions sidebar.
 
 See [Workbench page](../dev/star/guides/plugin-views/workbench.md) for plugin development.
 

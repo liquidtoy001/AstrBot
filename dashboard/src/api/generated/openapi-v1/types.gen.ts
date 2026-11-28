@@ -73,6 +73,16 @@ export type ChatChunkUploadRequest = {
 };
 
 /**
+ * ChatUI per-conversation auto-compaction threshold in tokens for this request. The runtime raises it to at least max(8192, 20% of the context window) and caps it at the window; omit to compress at the configured point.
+ */
+export type ChatCompactThreshold = number;
+
+/**
+ * ChatUI per-conversation fast mode for this request (faster output at a higher price). Applied only when the selected provider supports it (see `supports_fast_mode` in the provider list); otherwise ignored.
+ */
+export type ChatFastMode = boolean;
+
+/**
  * Per-request ChatUI feature flags. A value here takes priority over its legacy top-level field, followed by the documented default.
  */
 export type ChatFlags = {
@@ -107,12 +117,25 @@ export type ChatMessageRegenerateRequest = {
     locale?: string;
     selected_provider?: string;
     selected_model?: string;
+    reasoning_effort?: ChatReasoningEffort;
+    permission_mode?: ChatPermissionMode;
+    compact_threshold?: ChatCompactThreshold;
+    fast_mode?: ChatFastMode;
     /**
      * Deprecated compatibility field. It is used only when flags.enable_streaming is absent; otherwise flags.enable_streaming takes priority.
      * @deprecated
      */
     enable_streaming?: boolean;
     flags?: ChatFlags;
+};
+
+/**
+ * ChatUI permission mode of the conversation for this request. It only narrows the role's configured access (workspace), skips approval prompts (full), or does both (workspace_no_ask); omit to ask for approval as configured.
+ */
+export type ChatPermissionMode = 'workspace' | 'workspace_no_ask' | 'ask' | 'full';
+
+export type ChatPermissionModeRequest = {
+    mode: ChatPermissionMode;
 };
 
 export type ChatProjectRequest = {
@@ -127,12 +150,25 @@ export type ChatProjectRequest = {
      * Dashboard-only custom workspace path. API key callers cannot set this field.
      */
     workspace_path?: string;
+    /**
+     * Whether conversations in the project share the project's MEMORY.md file.
+     */
+    shared_memory?: boolean;
+    /**
+     * Whether the ChatUI lists the project before the others.
+     */
+    pinned?: boolean;
 };
 
 /**
  * Workspace mode. API key callers may use only session or project; project is the default.
  */
 export type workspace_type = 'session' | 'project' | 'custom';
+
+/**
+ * ChatUI per-conversation thinking level for this request. Mapped to each provider's own setting; omit to use the provider configuration.
+ */
+export type ChatReasoningEffort = 'low' | 'medium' | 'high';
 
 export type ChatRequest = {
     /**
@@ -153,6 +189,10 @@ export type ChatRequest = {
     config_name?: string;
     selected_provider?: string;
     selected_model?: string;
+    reasoning_effort?: ChatReasoningEffort;
+    permission_mode?: ChatPermissionMode;
+    compact_threshold?: ChatCompactThreshold;
+    fast_mode?: ChatFastMode;
     /**
      * Deprecated compatibility field. It is used only when flags.enable_streaming is absent; otherwise flags.enable_streaming takes priority.
      * @deprecated
@@ -183,6 +223,18 @@ export type ChatSessionBatchDeleteRequest = {
 
 export type ChatSessionPatchRequest = {
     display_name?: string;
+    /**
+     * Dashboard-only workspace path of this conversation; an empty string restores the project or default workspace.
+     */
+    workspace_path?: string;
+    /**
+     * Whether the ChatUI lists the conversation before the others.
+     */
+    pinned?: boolean;
+};
+
+export type ChatSessionPersonaRequest = {
+    persona_id: string;
 };
 
 export type ChatThreadCreateRequest = {
@@ -199,6 +251,10 @@ export type ChatThreadMessageRequest = {
     message: (string | Array<MessagePart>);
     selected_provider?: string;
     selected_model?: string;
+    reasoning_effort?: ChatReasoningEffort;
+    permission_mode?: ChatPermissionMode;
+    compact_threshold?: ChatCompactThreshold;
+    fast_mode?: ChatFastMode;
     /**
      * Deprecated compatibility field. It is used only when flags.enable_streaming is absent; otherwise flags.enable_streaming takes priority.
      * @deprecated
@@ -1592,6 +1648,17 @@ export type DeleteChatSessionResponse = (SuccessEnvelope);
 
 export type DeleteChatSessionError = unknown;
 
+export type SetChatPermissionModeData = {
+    body: ChatPermissionModeRequest;
+    path: {
+        session_id: string;
+    };
+};
+
+export type SetChatPermissionModeResponse = (SuccessEnvelope);
+
+export type SetChatPermissionModeError = (unknown);
+
 export type StopChatSessionData = {
     path: {
         session_id: string;
@@ -1601,6 +1668,68 @@ export type StopChatSessionData = {
 export type StopChatSessionResponse = (SuccessEnvelope);
 
 export type StopChatSessionError = unknown;
+
+export type UndoChatFileChangeData = {
+    path: {
+        change_id: string;
+    };
+};
+
+export type UndoChatFileChangeResponse = (SuccessEnvelope);
+
+export type UndoChatFileChangeError = (unknown);
+
+export type ListChatSubagentsData = {
+    path: {
+        session_id: string;
+    };
+};
+
+export type ListChatSubagentsResponse = (SuccessEnvelope);
+
+export type ListChatSubagentsError = unknown;
+
+export type CancelChatSubagentData = {
+    path: {
+        agent_id: string;
+        session_id: string;
+    };
+};
+
+export type CancelChatSubagentResponse = (SuccessEnvelope);
+
+export type CancelChatSubagentError = unknown;
+
+export type CompactChatSessionData = {
+    path: {
+        session_id: string;
+    };
+};
+
+export type CompactChatSessionResponse = (SuccessEnvelope);
+
+export type CompactChatSessionError = unknown;
+
+export type GetChatSessionSettingsData = {
+    path: {
+        session_id: string;
+    };
+};
+
+export type GetChatSessionSettingsResponse = (SuccessEnvelope);
+
+export type GetChatSessionSettingsError = unknown;
+
+export type SetChatSessionPersonaData = {
+    body: ChatSessionPersonaRequest;
+    path: {
+        session_id: string;
+    };
+};
+
+export type SetChatSessionPersonaResponse = (SuccessEnvelope);
+
+export type SetChatSessionPersonaError = unknown;
 
 export type ResumeChatRunData = {
     path: {

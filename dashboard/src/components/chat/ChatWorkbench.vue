@@ -85,7 +85,10 @@
             </div>
           </div>
           <div class="workbench-controls">
+            <!-- Hidden when no plugin offers a view to add; a failed load keeps
+                 it so the New workbench tab can retry. -->
             <button
+              v-if="catalogFailed || catalogViews.length"
               type="button"
               :title="tm('workbench.newTab')"
               :aria-label="tm('workbench.newTab')"
@@ -112,7 +115,7 @@
               :title="tm('workbench.hide')"
               @click="emit('close')"
             >
-              <PanelRightClose :size="18" />
+              <X :size="18" />
             </button>
           </div>
         </header>
@@ -158,7 +161,6 @@ import {
   File,
   Maximize2,
   Minimize2,
-  PanelRightClose,
   Plus,
   X,
 } from "@lucide/vue";
@@ -166,6 +168,7 @@ import { useI18n, useModuleI18n } from "@/i18n/composables";
 import { resolvePluginViewText } from "@/utils/pluginI18n";
 import type { WorkbenchTab, WorkbenchView } from "@/utils/chatViews";
 import WorkbenchLauncher from "./WorkbenchLauncher.vue";
+import { useWorkbenchViews } from "@/composables/useWorkbenchViews";
 import PluginViewFrame from "@/components/plugins/PluginViewFrame.vue";
 import PluginViewCard from "./message_list_comps/PluginViewCard.vue";
 
@@ -248,6 +251,20 @@ function resizeByKeyboard(delta: number) {
   );
 }
 const { smAndDown } = useDisplay();
+// Refresh the catalog whenever the workbench opens, so a plugin enabled
+// meanwhile brings the + button back.
+const {
+  views: catalogViews,
+  failed: catalogFailed,
+  load: loadCatalog,
+} = useWorkbenchViews();
+watch(
+  () => props.open,
+  (open) => {
+    if (open) loadCatalog();
+  },
+  { immediate: true },
+);
 const { tm } = useModuleI18n("features/chat");
 watch(() => props.activeId, async (id) => {
   await nextTick();
@@ -289,12 +306,17 @@ async function navigateTabs(event: KeyboardEvent, id: string) {
   background: var(--chat-page-bg, rgb(var(--v-theme-background)));
   color: rgb(var(--v-theme-on-surface));
 }
-.chat-workbench.expanded {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100dvh;
-  z-index: 2400;
+/* Expanded covers the chat area only, so the sidebar, the top bar and the
+   window buttons stay usable. The top and right edges stay where the panel
+   was, which keeps the expand and restore button in place. */
+@media (min-width: 960px) {
+  .chat-workbench.expanded {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    z-index: 10;
+  }
 }
 .workbench-header {
   display: flex;

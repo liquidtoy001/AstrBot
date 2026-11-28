@@ -8,6 +8,8 @@
     "light": "浅色",
     "dark": "深色",
     "system": "跟随系统",
+    "checkUpdate": "检查更新",
+    "account": "账户",
     "streaming": "流式输出",
     "streamingHint": "回复生成时逐步显示内容，仅影响 ChatUI。",
     "reasoning": "显示思考内容",
@@ -83,6 +85,8 @@
     "share": "分享",
     "newChat": "创建对话",
     "deleteChat": "删除此对话",
+    "pin": "置顶",
+    "unpin": "取消置顶",
     "editTitle": "编辑标题",
     "fullscreen": "全屏模式",
     "exitFullscreen": "退出全屏",
@@ -99,7 +103,8 @@
     "interrupted": "已中断，结果未知",
     "interruptedDetail": "执行被中断（停止、超时或出错），没有收到结果。这个操作可能已经生效，重试前请先检查。",
     "done": "已完成",
-    "running": "运行中"
+    "running": "运行中",
+    "awaitingApproval": "等待批准"
   },
   "thread": {
     "title": "分支",
@@ -113,7 +118,7 @@
   "conversation": {
     "loading": "正在加载会话",
     "loadFailed": "会话列表加载失败",
-    "title": "对话",
+    "title": "最近会话",
     "newConversation": "新的聊天",
     "noHistory": "暂无对话历史",
     "systemStatus": "系统状态",
@@ -124,7 +129,18 @@
     "displayName": "会话名称",
     "displayNameUpdated": "会话名称已更新",
     "displayNameUpdateFailed": "更新会话名称失败",
-    "confirmDelete": "确定要删除“{name}”吗？此操作无法撤销。"
+    "confirmDelete": "确定要删除“{name}”吗？此操作无法撤销。",
+    "edit": "编辑对话",
+    "project": "所属项目",
+    "noProject": "不属于任何项目",
+    "pinned": "置顶",
+    "moveToProject": "移动到项目",
+    "workspacePath": "工作区路径",
+    "workspacePathHint": "留空则使用所属项目的工作区或默认目录。可填本地文件夹的绝对路径，或 AstrBot 工作区目录下的子目录名。",
+    "updateFailed": "保存对话设置失败",
+    "moveFailed": "移动对话失败",
+    "movedToProject": "已移动到项目“{title}”",
+    "movedOutOfProject": "已移出项目"
   },
   "modes": {
     "darkMode": "切换到夜间模式",
@@ -168,7 +184,11 @@
     "thinkSummary": "思考了 {count} 次",
     "toolSummary": "使用了 {count} 次工具",
     "think": "思考",
-    "toolUsed": "使用工具"
+    "toolUsed": "使用工具",
+    "commandSummary": "运行了 {count} 条命令",
+    "fileSummary": "编辑了 {count} 个文件",
+    "subagentSummary": "派出 {count} 个子代理",
+    "otherToolSummary": "其他工具 {count} 次"
   },
   "history": {
     "edit": "编辑消息",
@@ -193,6 +213,11 @@
     "emoji": "图标 (Emoji)",
     "description": "项目描述（可选）",
     "moreSettings": "更多设置",
+    "delete": "删除项目",
+    "sharedMemory": {
+      "label": "项目内对话共享记忆",
+      "hint": "打开后，项目里的每个对话都会读取项目目录里的 MEMORY.md，Agent 可以把需要长期记住的内容写进去。你也可以直接编辑这个文件。"
+    },
     "workspace": {
       "type": "工作区",
       "session": "按会话分开",
@@ -205,6 +230,23 @@
     "noSessions": "该项目暂无对话",
     "noProjects": "暂无项目",
     "confirmDelete": "确定要删除项目 \"{title}\" 吗？项目中的对话不会被删除。"
+  },
+  "botSessions": {
+    "tabs": {
+      "chats": "聊天对话",
+      "bots": "机器人会话"
+    },
+    "private": "私聊",
+    "group": "群聊",
+    "other": "其他",
+    "loading": "正在加载机器人会话",
+    "loadFailed": "机器人会话加载失败",
+    "empty": "机器人还没有在其他平台上聊过天",
+    "readOnly": "只读。这里显示的是模型在这个会话里看到的上下文，不是完整的聊天记录；不能从这里发送消息。",
+    "conversation": "对话（按最近活动排序）",
+    "noConversation": "这个会话还没有对话记录",
+    "historyFailed": "对话记录加载失败",
+    "showEarlier": "显示更早的 {count} 条"
   },
   "workspaceFiles": {
     "title": "工作区文件",
@@ -239,6 +281,126 @@
   },
   "tokenUsage": {
     "tooltip": "{used} / {limit} tokens（{percent}%）"
+  },
+  "agentSettings": {
+    "title": "子代理",
+    "hint": "这些是本对话所用配置文件的子代理设置，使用同一配置文件的机器人平台也会受影响。",
+    "hintOwn": "这些子代理设置属于 ChatUI 专用配置文件，不影响机器人平台。",
+    "profile": "配置文件：{name}",
+    "ownTitle": "与机器人平台分开",
+    "ownHint": "复制当前配置为一份「ChatUI」配置文件，之后所有 ChatUI 对话都用它（单独选过配置文件的对话除外），这里的改动不再影响机器人。",
+    "ownAction": "单独建一份",
+    "ownDone": "已为 ChatUI 建立独立配置",
+    "save": "保存",
+    "saved": "已保存",
+    "failed": "保存失败：{error}",
+    "loadFailed": "读取失败：{error}",
+    "needs2fa": "这项修改需要二次验证，请在完整配置页保存",
+    "subagentPage": "管理专用 Agent",
+    "open": "打开完整配置页"
+  },
+  "toolSummary": {
+    "run": "运行了",
+    "runPython": "运行了 Python",
+    "edit": "编辑了",
+    "read": "读取了",
+    "search": "搜索了",
+    "spawn": "派出子代理",
+    "message": "给子代理发了消息",
+    "wait": "等待子代理完成",
+    "list": "查看了子代理列表",
+    "result": "读取了子代理结果",
+    "cancel": "停止了子代理"
+  },
+  "sessionPanel": {
+    "toggle": "会话侧边栏",
+    "title": "会话",
+    "session": {
+      "title": "本对话",
+      "model": "模型",
+      "config": "配置文件",
+      "persona": "人格",
+      "defaultPersona": "默认（{name}）",
+      "noPersona": "不使用人格",
+      "newChat": "发送第一条消息后可以切换本对话的人格。",
+      "saveFailed": "保存失败：{error}"
+    },
+    "context": {
+      "title": "上下文",
+      "used": "已使用 {percent}",
+      "usedNoLimit": "已使用（上限未知）",
+      "untilCompact": "距自动压缩还剩 {tokens}",
+      "compactNow": "压缩会话",
+      "compacted": "已压缩：约 {before} → {after}，下一条回复后更新用量。",
+      "compactFailed": "压缩未完成：{error}",
+      "totalUsage": "本对话累计：输入 {input}（缓存命中 {hit}%）· 输出 {output}",
+      "compactions": "本对话已压缩或截断上下文 {count} 次",
+      "immediate": "将立即压缩",
+      "auto": "自动（约 {tokens}）",
+      "threshold": "自动压缩阈值",
+      "nearCompaction": "已超过自动压缩阈值，下次请求前可能压缩。",
+      "free": "剩余空间",
+      "noData": "还没有模型上报的用量，发送一条消息后显示。",
+      "note": "已使用量为服务商上报的最近一次请求输入；分项按字数估算后按比例换算。",
+      "toolsCount": "工具定义 · {count}",
+      "parts": {
+        "system": "系统提示",
+        "tools": "工具定义",
+        "messages": "对话消息",
+        "tool_results": "工具结果",
+        "reasoning": "思考内容"
+      }
+    },
+    "changes": {
+      "title": "文件改动"
+    },
+    "subagents": {
+      "title": "子代理",
+      "activity": {
+        "queued": "排队中",
+        "thinking": "正在思考",
+        "code": "正在运行代码",
+        "command": "正在执行命令",
+        "edit": "正在编辑文件",
+        "view": "正在查看文件",
+        "computer": "正在操控电脑",
+        "search": "正在搜索",
+        "tool": "正在调用工具",
+        "done": "已完成",
+        "stopped": "已停止",
+        "failed": "未完成"
+      },
+      "thinkingLevels": {
+        "low": "低",
+        "medium": "中",
+        "high": "高"
+      },
+      "empty": "本对话还没有子代理。让模型「交给子代理去做」即可创建。",
+      "disabled": "子代理未开启：在 配置文件 → AI → 能力 → 子代理 中打开。",
+      "states": {
+        "pending": "排队中",
+        "running": "运行中",
+        "completed": "已完成",
+        "failed": "失败",
+        "cancelled": "已停止",
+        "timed_out": "超时",
+        "interrupted": "已中断"
+      },
+      "steps": "{count} 步",
+      "usage": "累计用量：输入 {input}（缓存 {cached}）· 输出 {output}",
+      "usagePartial": "部分请求未上报，实际更多",
+      "usageUnknown": "用量未上报",
+      "more": "还有 {count} 个子代理",
+      "less": "收起",
+      "persona": "人格 {name}",
+      "context": "上下文 {tokens}",
+      "task": "任务：",
+      "result": "结果：",
+      "tools": "可用工具：",
+      "cancel": "停止",
+      "cancelConfirm": "停止子代理「{name}」？已排队的指令也会取消，之后仍可让模型继续给它发指令。",
+      "note": "用量为服务商上报的累计值；上下文为子代理最近一次请求的占用。"
+    }
   },
   "refs": {
     "title": "引用",
@@ -288,15 +450,13 @@
     "empty": "还没有注册的工作台视图。启用提供此类视图的插件后，会显示在这里。",
     "loadError": "无法加载工作台视图。",
     "retry": "重试",
-
     "title": "工作台",
     "openView": "在工作台中打开",
     "hide": "收起工作台",
     "expand": "展开工作台",
     "restore": "还原面板大小",
     "resize": "调整工作台宽度",
-    "closeTab": "关闭 {title}",
-    "resize": "调整工作台宽度"
+    "closeTab": "关闭 {title}"
   },
   "executionError": {
     "noModel": {
@@ -319,7 +479,100 @@
       "title": "这次回复未能完成",
       "description": "请稍后重试，或展开详情查看原因。"
     },
+    "apiKey": {
+      "title": "API 密钥被拒绝",
+      "description": "请检查该提供商的 API 密钥及其权限后重试。"
+    },
+    "rateLimit": {
+      "title": "已达到频率限制或额度上限",
+      "description": "请稍等片刻再试，或检查该提供商的套餐和额度。"
+    },
+    "responsesApi": {
+      "title": "该模型需要通过 Responses 接口使用工具",
+      "description": "请把该模型的提供商类型改为 OpenAI Responses，或为它关闭工具调用。"
+    },
+    "modelNotFound": {
+      "title": "找不到该模型",
+      "description": "请检查提供商配置中的模型名称，或选择其他模型。"
+    },
     "configureModels": "配置模型",
     "details": "查看详情"
+  },
+  "actionCard": {
+    "approved": "已允许",
+    "rejected": "未获批准",
+    "showDetails": "查看详情",
+    "hideDetails": "收起详情",
+    "chosen": "已选择：{label}",
+    "expired": "已过期"
+  },
+  "permissionMode": {
+    "title": "权限",
+    "workspace": {
+      "label": "工作区",
+      "description": "只能读写本对话的工作区，shell 和 python 在沙盒里运行，这些操作不再询问"
+    },
+    "workspace_no_ask": {
+      "label": "工作区 · 不再询问",
+      "description": "仍只能读写本对话的工作区；本对话不再询问。再次选择「工作区」恢复询问"
+    },
+    "ask": {
+      "label": "请求批准",
+      "description": "按配置的权限访问，审批名单里的工具每次都询问"
+    },
+    "full": {
+      "label": "完全访问",
+      "description": "按配置的权限访问，所有工具都不再询问"
+    },
+    "saveFailed": "无法应用权限模式：{error}"
+  },
+  "fileChange": {
+    "changes": "改动",
+    "line": "第 {line} 行",
+    "truncated": "…（改动较多，只显示前一部分）",
+    "undo": "撤销这次修改",
+    "undoCreate": "撤销（删除新建的文件）",
+    "confirm": "把这个文件恢复到修改前的内容？",
+    "confirmCreate": "删除这个由本次调用新建的文件？",
+    "done": "已撤销",
+    "reasons": {
+      "none": "没有预览",
+      "too_large": "文件太大（超过 512 KB），没有预览，不能撤销",
+      "binary": "不是 UTF-8 文本，没有预览，不能撤销",
+      "unreadable": "不是可以安全读取的普通文件（例如链接）：没有预览，不能撤销"
+    }
+  },
+  "reasoningEffort": {
+    "title": "思考程度",
+    "hint": "本对话生效",
+    "unsupported": "当前提供商类型不支持按对话调节，将使用提供商配置",
+    "levels": {
+      "low": "低",
+      "medium": "中",
+      "high": "高"
+    }
+  },
+  "messageActions": {
+    "edit": {
+      "title": "编辑",
+      "description": "保存后，此内容将作为你的最新消息发送，并从此处重新开始。"
+    },
+    "retry": {
+      "title": "重新生成",
+      "description": "重新生成这条回复，也可以换一个模型。"
+    },
+    "copy": {
+      "title": "复制",
+      "description": "复制这条消息的文字。"
+    },
+    "stats": {
+      "title": "详情",
+      "description": "查看这次回复的 token 用量和耗时。"
+    }
+  },
+  "fastMode": {
+    "title": "快速模式",
+    "hint": "输出更快，按更高价格计费；本对话生效",
+    "chip": "快速"
   }
 }

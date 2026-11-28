@@ -429,6 +429,24 @@ function handleUpdateClick() {
   updateStatusDialog.value = true;
 }
 
+// ChatUI has no options menu here; its settings dialog asks for these dialogs.
+watch(
+  hasAvailableUpdate,
+  (available) => {
+    chatHeader.updateAvailable = available;
+  },
+  { immediate: true },
+);
+watch(
+  () => chatHeader.headerDialog,
+  (requested) => {
+    if (!requested) return;
+    chatHeader.headerDialog = "";
+    if (requested === "update") handleUpdateClick();
+    else dialog.value = true;
+  },
+);
+
 // 检测是否为预发布版本
 const isPreRelease = (version: string) => {
   const preReleaseKeywords = ["alpha", "beta", "rc", "pre", "preview", "dev"];
@@ -1137,6 +1155,24 @@ onMounted(async () => {
     </button>
 
     <div class="header-actions" :class="{ 'chat-header-actions': isChatPath }">
+      <!-- Bot/Chat mode switch - single button, hidden in chat mobile menu.
+           First, so ChatUI reads: mode, project files, session, workbench. -->
+      <v-btn
+        v-if="!customizer.chatNavigationInSidebar && (!isChatPath || !$vuetify.display.smAndDown)"
+        class="mode-switch-btn"
+        :class="{ 'mr-4 hidden-xs': !isChatPath }"
+        variant="text"
+        size="small"
+        rounded="sm"
+        :ripple="false"
+        @click="switchMode"
+      >
+        <v-icon start>{{ nextMode === "bot" ? "mdi-robot" : "mdi-chat" }}</v-icon>
+        <span class="mode-switch-label">{{
+          nextMode === "bot" ? t("core.navigation.botMode") : t("core.navigation.chat")
+        }}</span>
+      </v-btn>
+
       <v-btn
         v-if="isChatPath && chatHeader.projectId"
         class="chat-action-btn workspace-files-trigger"
@@ -1159,25 +1195,32 @@ onMounted(async () => {
         </v-icon>
       </v-btn>
 
-      <!-- Bot/Chat mode switch - single button, hidden in chat mobile menu -->
       <v-btn
-        v-if="!customizer.chatNavigationInSidebar && (!isChatPath || !$vuetify.display.smAndDown)"
-        class="mode-switch-btn"
-        :class="{ 'mr-4 hidden-xs': !isChatPath }"
+        v-if="isChatPath"
+        class="chat-action-btn workspace-files-trigger"
+        :class="{
+          'workspace-files-trigger--active': chatHeader.sessionPanelOpen,
+        }"
         variant="text"
         size="small"
         rounded="sm"
-        :ripple="false"
-        @click="switchMode"
+        icon
+        :title="tm('sessionPanel.toggle')"
+        :aria-pressed="chatHeader.sessionPanelOpen"
+        @click="chatHeader.SET_SESSION_PANEL_OPEN(!chatHeader.sessionPanelOpen)"
       >
-        <v-icon start>{{ nextMode === "bot" ? "mdi-robot" : "mdi-chat" }}</v-icon>
-        <span class="mode-switch-label">{{
-          nextMode === "bot" ? t("core.navigation.botMode") : t("core.navigation.chat")
-        }}</span>
+        <v-icon size="20">mdi-format-list-bulleted</v-icon>
       </v-btn>
 
       <!-- 功能菜单 -->
-      <StyledMenu v-model="mainMenuOpen" offset="12" location="bottom end">
+      <!-- Desktop ChatUI offers these items in its settings dialog instead;
+           phones keep the menu because it also holds the mode switch. -->
+      <StyledMenu
+        v-if="!isChatPath || $vuetify.display.smAndDown"
+        v-model="mainMenuOpen"
+        offset="12"
+        location="bottom end"
+      >
         <template v-slot:activator="{ props: activatorProps }">
           <v-btn
             v-bind="activatorProps"
@@ -2207,7 +2250,9 @@ onMounted(async () => {
   color: rgb(var(--v-theme-on-surface));
 }
 
-.workspace-files-trigger--active {
+/* Outranks `.top-header .header-actions .v-btn`, which clears every header
+   button's background, so an open panel's button stays highlighted. */
+.top-header .header-actions .v-btn.workspace-files-trigger--active {
   background: rgba(var(--v-theme-on-surface), 0.08) !important;
 }
 
@@ -2580,6 +2625,13 @@ html {
   box-shadow: none !important;
 }
 
+/* ChatUI: a 1px line along the top bar's bottom, drawn inside so the toolbar
+   keeps its height. Right panels below it have no top line of their own. */
+.top-header.chat-mode-header,
+.top-header.chat-mode-header.chat-mode-header--dark {
+  box-shadow: inset 0 -1px 0 rgba(var(--v-theme-on-surface), 0.1) !important;
+}
+
 html[data-astrbot-desktop-platform='macos'] .top-header,
 html[data-astrbot-desktop-platform='macos'] .top-header.chat-mode-header,
 html[data-astrbot-desktop-platform='macos'] .top-header.chat-mode-header.chat-mode-header--dark {
@@ -2743,7 +2795,9 @@ html[data-astrbot-desktop-platform='macos'] .top-header.chat-mode-header.chat-mo
 #chat-workbench-header:has(.workbench-launcher) {
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  /* No left padding: the header actions' own gap spaces the button like the
+     session panel button before it. */
+  padding: 0 8px 0 0;
   height: var(--astrbot-toolbar-height);
 }
 #chat-workbench-header:has(.workbench-header) {

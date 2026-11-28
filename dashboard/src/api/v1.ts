@@ -868,9 +868,55 @@ export const chatApi = {
   batchDeleteSessions(payload: ChatSessionBatchDeleteRequest) {
     return typed<any>(openApiV1.batchDeleteChatSessions({ body: payload }));
   },
+  setPermissionMode(
+    sessionId: string,
+    mode: "workspace" | "workspace_no_ask" | "ask" | "full",
+  ) {
+    return typed<{ mode: string }>(
+      openApiV1.setChatPermissionMode({
+        path: { session_id: sessionId },
+        body: { mode },
+      }),
+    );
+  },
   stopSession(sessionId: string) {
     return typed<any>(
       openApiV1.stopChatSession({ path: { session_id: sessionId } }),
+    );
+  },
+  undoFileChange(changeId: string) {
+    return typed<{ message: string }>(
+      openApiV1.undoChatFileChange({ path: { change_id: changeId } }),
+    );
+  },
+  listSubagents(sessionId: string) {
+    return typed<any>(
+      openApiV1.listChatSubagents({ path: { session_id: sessionId } }),
+    );
+  },
+  cancelSubagent(sessionId: string, agentId: string) {
+    return typed<any>(
+      openApiV1.cancelChatSubagent({
+        path: { session_id: sessionId, agent_id: agentId },
+      }),
+    );
+  },
+  compactSession(sessionId: string) {
+    return typed<{ before: number; after: number }>(
+      openApiV1.compactChatSession({ path: { session_id: sessionId } }),
+    );
+  },
+  getSessionSettings(sessionId: string) {
+    return typed<any>(
+      openApiV1.getChatSessionSettings({ path: { session_id: sessionId } }),
+    );
+  },
+  setSessionPersona(sessionId: string, personaId: string) {
+    return typed<any>(
+      openApiV1.setChatSessionPersona({
+        path: { session_id: sessionId },
+        body: { persona_id: personaId },
+      }),
     );
   },
   updateMessage(

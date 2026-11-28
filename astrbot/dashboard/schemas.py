@@ -132,6 +132,16 @@ class ChatProjectRequest(OpenModel):
         default=None,
         description="Dashboard-only custom workspace path.",
     )
+    shared_memory: bool | None = Field(
+        default=None,
+        description=(
+            "Whether conversations in the project share the project's MEMORY.md file."
+        ),
+    )
+    pinned: bool | None = Field(
+        default=None,
+        description="Whether the ChatUI lists the project before the others.",
+    )
 
 
 class ChatProjectSessionRequest(OpenModel):
@@ -145,6 +155,21 @@ class ChatSessionBatchDeleteRequest(OpenModel):
 
 class ChatSessionPatchRequest(OpenModel):
     display_name: str | None = None
+    workspace_path: str | None = Field(
+        default=None,
+        description=(
+            "Dashboard-only workspace path of this conversation; an empty "
+            "string restores the project or default workspace."
+        ),
+    )
+    pinned: bool | None = Field(
+        default=None,
+        description="Whether the ChatUI lists the conversation before the others.",
+    )
+
+
+class ChatSessionPersonaRequest(OpenModel):
+    persona_id: str
 
 
 class ChatMessagePatchRequest(OpenModel):
@@ -158,7 +183,22 @@ class ChatFlags(BaseModel):
     enable_reasoning: bool = True
 
 
-class ChatMessageRegenerateRequest(OpenModel):
+class ChatOptions(OpenModel):
+    """Per-conversation ChatUI options; see ``resolve_webchat_chat_options``."""
+
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
+    permission_mode: Literal["workspace", "workspace_no_ask", "ask", "full"] | None = (
+        None
+    )
+    fast_mode: bool | None = None
+    compact_threshold: int | None = Field(default=None, ge=1)
+
+
+class ChatPermissionModeRequest(OpenModel):
+    mode: Literal["workspace", "workspace_no_ask", "ask", "full"]
+
+
+class ChatMessageRegenerateRequest(ChatOptions):
     locale: str | None = None
     selected_provider: str | None = None
     selected_model: str | None = None
@@ -172,7 +212,7 @@ class ChatThreadCreateRequest(OpenModel):
     selected_text: str
 
 
-class ChatThreadMessageRequest(OpenModel):
+class ChatThreadMessageRequest(ChatOptions):
     locale: str | None = None
     message: Any
     selected_provider: str | None = None

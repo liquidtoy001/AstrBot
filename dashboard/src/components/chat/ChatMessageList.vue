@@ -9,15 +9,22 @@
         v-for="(msg, msgIndex) in messages"
         :key="msg.id || `${msgIndex}-${msg.created_at || ''}`"
         class="message-row"
-        :class="isUserMessage(msg) ? 'from-user' : 'from-bot'"
+        :class="[
+          isUserMessage(msg) ? 'from-user' : 'from-bot',
+          { 'subagent-followup': followUpRoots.has(msgIndex) },
+        ]"
         :data-message-id="msg.id == null ? undefined : String(msg.id)"
       >
         <v-avatar
           v-if="!isUserMessage(msg)"
           class="bot-avatar"
+          :class="{ 'bot-avatar--hidden': followUpRoots.has(msgIndex) }"
           :size="avatarSize"
         >
-          <span class="bot-avatar-symbol" aria-hidden="true">✦</span>
+          <ChatUILogo
+            class="bot-avatar-logo"
+            :animated="isMessageStreaming(msg, msgIndex)"
+          />
         </v-avatar>
 
         <div class="message-stack">
@@ -354,22 +361,42 @@
             </MessageContentTransition>
           </div>
 
-          <div v-if="showMessageMeta(msg, msgIndex)" class="message-meta">
+          <!-- A grouped bubble shows its chips and action row once, at the end. -->
+          <SubagentChips
+            v-if="
+              variant === 'main' &&
+              !isUserMessage(msg) &&
+              !followUpRoots.has(msgIndex + 1)
+            "
+            :agent-ids="
+              groupRecords(msgIndex).flatMap((record) =>
+                spawnedAgentIds(record.content?.message),
+              )
+            "
+          />
+
+          <div
+            v-if="
+              showMessageMeta(msg, msgIndex) && !followUpRoots.has(msgIndex + 1)
+            "
+            class="message-meta"
+          >
             <span v-if="isUserMessage(msg) && msg.created_at">{{
               formatTime(msg.created_at)
             }}</span>
-            <span
-              v-if="canEditMessage(msg, msgIndex)"
-              :title="
-                msg.can_edit === false
-                  ? tm(
-                      `history.${
-                        msg.edit_unavailable_reason || 'context_unavailable'
-                      }`,
-                    )
-                  : tm('history.edit')
-              "
-            >
+            <span v-if="canEditMessage(msg, msgIndex)">
+              <ActionTooltip
+                :title="tm('messageActions.edit.title')"
+                :description="
+                  msg.can_edit === false
+                    ? tm(
+                        `history.${
+                          msg.edit_unavailable_reason || 'context_unavailable'
+                        }`,
+                      )
+                    : tm('messageActions.edit.description')
+                "
+              />
               <v-btn
                 icon
                 size="x-small"
@@ -389,29 +416,38 @@
                 <SquarePen :size="14" :stroke-width="2" />
               </v-btn>
             </span>
+            <!-- Regenerating a grouped bubble reruns the turn that started it. -->
             <RegenerateMenu
-              v-if="canRegenerateMessage(msg, msgIndex)"
-              :disabled="msg.can_retry === false"
+              v-if="canRegenerateMessage(groupRecords(msgIndex)[0], msgIndex)"
+              :disabled="groupRecords(msgIndex)[0].can_retry === false"
               :unavailable-reason="
-                msg.can_retry === false
+                groupRecords(msgIndex)[0].can_retry === false
                   ? tm(
                       `history.${
-                        msg.retry_unavailable_reason || 'context_unavailable'
+                        groupRecords(msgIndex)[0].retry_unavailable_reason ||
+                        'context_unavailable'
                       }`,
                     )
                   : ''
               "
-              @retry="emit('regenerate', msg)"
-              @retry-with-model="emit('regenerateWithModel', msg, $event)"
+              @retry="emit('regenerate', groupRecords(msgIndex)[0])"
+              @retry-with-model="
+                emit('regenerateWithModel', groupRecords(msgIndex)[0], $event)
+              "
             />
             <v-btn
-              v-if="enableCopy && !isUserMessage(msg)"
+              v-if="enableCopy"
               icon
               size="x-small"
               variant="text"
-              @click="copyMessage(msg)"
+              :aria-label="tm('messageActions.copy.title')"
+              @click="copyMessage(msgIndex)"
             >
               <Copy :size="14" :stroke-width="2" />
+              <ActionTooltip
+                :title="tm('messageActions.copy.title')"
+                :description="tm('messageActions.copy.description')"
+              />
             </v-btn>
             <v-menu
               v-if="messageContent(msg).agentStats"
@@ -421,6 +457,10 @@
               <template #activator="{ props: statsProps }">
                 <v-btn v-bind="statsProps" icon size="x-small" variant="text">
                   <Info :size="14" :stroke-width="2" />
+                  <ActionTooltip
+                    :title="tm('messageActions.stats.title')"
+                    :description="tm('messageActions.stats.description')"
+                  />
                 </v-btn>
               </template>
               <v-card class="stats-card" elevation="4">
@@ -463,7 +503,7 @@
               </v-card>
             </v-menu>
             <StyledMenu
-              v-if="messageThreads(msg).length"
+              v-if="groupRecords(msgIndex).flatMap(messageThreads).length"
               location="bottom"
               transition="none"
               no-border
@@ -476,12 +516,16 @@
                 >
                   <v-icon size="14">mdi-source-branch</v-icon>
                   <span>{{
-                    threadCountLabel(messageThreads(msg).length)
+                    threadCountLabel(
+                      groupRecords(msgIndex).flatMap(messageThreads).length,
+                    )
                   }}</span>
                 </button>
               </template>
               <v-list-item
-                v-for="thread in messageThreads(msg)"
+                v-for="thread in groupRecords(msgIndex).flatMap(
+                  messageThreads,
+                )"
                 :key="thread.thread_id"
                 class="styled-menu-item thread-menu-item"
                 rounded="md"
@@ -495,9 +539,12 @@
                 </v-list-item-title>
               </v-list-item>
             </StyledMenu>
-            <div v-if="messageRefs(msg).length" class="message-meta-refs">
+            <div
+              v-if="groupRecords(msgIndex).flatMap(messageRefs).length"
+              class="message-meta-refs"
+            >
               <ActionRef
-                :refs="resolvedMessageRefs(msg)"
+                :refs="{ used: groupRecords(msgIndex).flatMap(messageRefs) }"
                 @open-refs="handleOpenRefs"
               />
             </div>
@@ -553,6 +600,7 @@ import IPythonToolBlock from "@/components/chat/message_list_comps/IPythonToolBl
 import RefsSidebar from "@/components/chat/message_list_comps/RefsSidebar.vue";
 import ActionRef from "@/components/chat/message_list_comps/ActionRef.vue";
 import ButtonActionRow from "@/components/chat/ButtonActionRow.vue";
+import ActionTooltip from "@/components/chat/message_list_comps/ActionTooltip.vue";
 import MarkdownMessagePart from "@/components/chat/message_list_comps/MarkdownMessagePart.vue";
 import StyledMenu from "@/components/shared/StyledMenu.vue";
 import {
@@ -576,6 +624,12 @@ import type {
 } from "@/composables/useMessages";
 import { useI18n, useModuleI18n } from "@/i18n/composables";
 import { copyToClipboard } from "@/utils/clipboard";
+import ChatUILogo from "@/components/chat/ChatUILogo.vue";
+import SubagentChips from "@/components/chat/message_list_comps/SubagentChips.vue";
+import {
+  spawnedAgentIds,
+  subagentFollowUpRoots,
+} from "@/composables/useSessionSubagents";
 
 const props = withDefaults(
   defineProps<{
@@ -678,6 +732,18 @@ function shouldShowMessageBubble(message: ChatRecord) {
     isEditingMessage(message) ||
     messageContent(message).isLoading ||
     bubbleParts(message).length > 0
+  );
+}
+
+// Replies to delivered sub-agent results, by index, mapped to the reply that
+// started those sub-agents; records stay separate and render as one bubble.
+const followUpRoots = computed(() => subagentFollowUpRoots(props.messages));
+
+/** Records of the bubble that ends at this index (one unless grouped). */
+function groupRecords(messageIndex: number) {
+  return props.messages.slice(
+    followUpRoots.value.get(messageIndex) ?? messageIndex,
+    messageIndex + 1,
   );
 }
 
@@ -885,8 +951,11 @@ function toolCallStatusText(tool: Record<string, unknown>) {
   return tm("toolStatus.running");
 }
 
-async function copyMessage(message: ChatRecord) {
-  const text = plainTextFromMessage(message);
+async function copyMessage(messageIndex: number) {
+  const text = groupRecords(messageIndex)
+    .map(plainTextFromMessage)
+    .filter(Boolean)
+    .join("\n\n");
   if (!text) return;
   await copyToClipboard(text);
 }
@@ -1153,15 +1222,19 @@ function formatDuration(seconds: number) {
   user-select: none;
 }
 
-.bot-avatar-symbol {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 30px;
-  margin-top: -2px;
-  line-height: 0;
+.bot-avatar--hidden {
+  visibility: hidden;
+}
+
+/* Cancel the list gap so a sub-agent follow-up reads as part of the bubble. */
+.message-row.subagent-followup {
+  margin-top: -22px;
+}
+
+.bot-avatar-logo {
+  width: 30px;
+  height: 30px;
   pointer-events: none;
-  user-select: none;
 }
 
 .message-bubble {
@@ -1484,8 +1557,9 @@ function formatDuration(seconds: number) {
   max-width: 78%;
 }
 
-.variant-thread .bot-avatar-symbol {
-  font-size: 24px;
+.variant-thread .bot-avatar-logo {
+  width: 24px;
+  height: 24px;
 }
 
 .variant-thread .from-bot .bot-avatar {

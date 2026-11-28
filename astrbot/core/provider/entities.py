@@ -193,6 +193,10 @@ class ToolCallsResult:
         ]
 
 
+# Generic per-request thinking levels (ProviderRequest.reasoning_effort).
+REASONING_EFFORTS = ("low", "medium", "high")
+
+
 @dataclass
 class ProviderRequest:
     prompt: str | None = None
@@ -221,6 +225,23 @@ class ProviderRequest:
     model: str | None = None
     """模型名称，为 None 时使用提供商的默认模型"""
     _plugin_id: str | None = field(default=None, init=False, repr=False)
+    reasoning_effort: str | None = None
+    """Per-request thinking level ("low", "medium" or "high"), e.g. from ChatUI.
+
+    None keeps the provider's configured setting. Only the primary provider
+    receives it. OpenAI Chat Completions sends ``reasoning_effort``, Responses
+    ``reasoning.effort``, Anthropic adaptive thinking with an effort (or a
+    thinking budget on older models) and Gemini a thinking level or budget.
+    Plugins can read and change it in ``on_llm_request``.
+    """
+    fast_mode: bool = False
+    """Per-request fast mode, e.g. from ChatUI: faster output at a higher price.
+
+    Only the primary provider receives it, and only when it supports fast mode
+    for the request's model (``Provider.supports_fast_mode``); each source maps
+    it to its own field, such as ``service_tier: "priority"`` or
+    ``speed: "fast"``. Plugins can read and change it in ``on_llm_request``.
+    """
 
     def __repr__(self) -> str:
         return (

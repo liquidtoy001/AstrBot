@@ -5223,3 +5223,161 @@ async def test_chat_transcription_requires_auth_and_passes_selected_provider(
     assert response.status_code == 200
     assert response.json()["data"] == {"text": "dictated words", "provider_id": "stt-2"}
     assert received == [(b"recording", "stt-2")]
+
+
+@pytest.mark.asyncio
+async def test_v1_chat_permission_mode_route(
+    asgi_client: httpx.AsyncClient, asgi_app, temp_db
+):
+    """A mode change reaches running work under the caller's own conversation."""
+    from astrbot.core.astr_agent_runtime import permission_mode
+
+    await temp_db.initialize()
+    await temp_db.create_platform_session(
+        creator="fastapi-v1-test", session_id="conv-1"
+    )
+    asgi_app.state.services.chat.db = temp_db
+    url = "/api/v1/chat/sessions/conv-1/permission-mode"
+    try:
+        unauthenticated = await asgi_client.put(url, json={"mode": "full"})
+        invalid = await asgi_client.put(
+            url, json={"mode": "root"}, headers=_jwt_headers()
+        )
+        changed = await asgi_client.put(
+            url, json={"mode": "workspace"}, headers=_jwt_headers()
+        )
+
+        assert unauthenticated.status_code == 401
+        assert invalid.status_code == 422
+        assert changed.status_code == 200
+        assert permission_mode._conversation_modes == {
+            "webchat!fastapi-v1-test!conv-1": "workspace"
+        }
+    finally:
+        permission_mode._conversation_modes.clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "owner,platform",
+    [(None, "webchat"), ("someone-else", "webchat"), ("fastapi-v1-test", "telegram")],
+)
+async def test_permission_mode_rejects_unowned_session(
+    asgi_client, asgi_app, temp_db, owner, platform
+):
+    from astrbot.core.astr_agent_runtime import permission_mode
+
+    await temp_db.initialize()
+    if owner:
+        await temp_db.create_platform_session(
+            creator=owner, platform_id=platform, session_id="forbidden"
+        )
+    asgi_app.state.services.chat.db = temp_db
+    before = dict(permission_mode._conversation_modes)
+    try:
+        response = await asgi_client.put(
+            "/api/v1/chat/sessions/forbidden/permission-mode",
+            json={"mode": "full"},
+            headers=_jwt_headers(),
+        )
+        # Without the ownership check this request would store a mode.
+        assert response.status_code == 403
+        assert permission_mode._conversation_modes == before
+    finally:
+        permission_mode.set_conversation_permission_mode(
+            "webchat!fastapi-v1-test!forbidden", None
+        )
+
+
+@pytest.mark.asyncio
+async def test_v1_chat_file_change_undo_route(
+    asgi_client: httpx.AsyncClient, tmp_path, monkeypatch
+):
+    """Undo restores once, then refuses; a changed file is never touched."""
+    from astrbot.core.astr_agent_runtime.tools.computer_tools import file_undo
+
+    monkeypatch.setattr(file_undo, "_journal_dir", lambda: tmp_path / "journal")
+    owner = ("fastapi-v1-test", "webchat!fastapi-v1-test!conv-1")
+    target = tmp_path / "a.txt"
+    target.write_text("before\n", encoding="utf-8")
+    before = file_undo.snapshot_before(str(target))
+    target.write_text("after\n", encoding="utf-8")
+    change_id = file_undo.record_change(str(target), before, *owner)["change_id"]
+    url = f"/api/v1/chat/file-changes/{change_id}/undo"
+
+    unauthenticated = await asgi_client.post(url)
+    undone = await asgi_client.post(url, headers=_jwt_headers())
+    repeated = await asgi_client.post(url, headers=_jwt_headers())
+
+    assert unauthenticated.status_code == 401
+    assert target.read_text(encoding="utf-8") == "before\n"
+    assert undone.status_code == 200 and undone.json()["status"] == "ok"
+    assert repeated.status_code == 409 and repeated.json()["status"] == "error"
+
+    target.write_text("after\n", encoding="utf-8")
+    before = file_undo.snapshot_before(str(target))
+    target.write_text("agent\n", encoding="utf-8")
+    change_id = file_undo.record_change(str(target), before, *owner)["change_id"]
+    target.write_text("user edit\n", encoding="utf-8")
+    refused = await asgi_client.post(
+        f"/api/v1/chat/file-changes/{change_id}/undo", headers=_jwt_headers()
+    )
+
+    assert refused.status_code == 409
+    assert target.read_text(encoding="utf-8") == "user edit\n"
+
+    # Another user's change is refused even with a valid id.
+    target.write_text("theirs\n", encoding="utf-8")
+    before = file_undo.snapshot_before(str(target))
+    target.write_text("agent\n", encoding="utf-8")
+    change_id = file_undo.record_change(
+        str(target), before, "someone-else", "webchat!someone-else!conv"
+    )["change_id"]
+    foreign = await asgi_client.post(
+        f"/api/v1/chat/file-changes/{change_id}/undo", headers=_jwt_headers()
+    )
+    assert foreign.status_code == 409
+    assert target.read_text(encoding="utf-8") == "agent\n"
+
+
+@pytest.mark.asyncio
+async def test_v1_regenerate_rejects_unknown_reasoning_effort(
+    asgi_client: httpx.AsyncClient,
+):
+    response = await asgi_client.post(
+        "/api/v1/chat/sessions/conv-1/messages/1/regenerate",
+        json={"reasoning_effort": "xhigh"},
+        headers=_jwt_headers(),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"][-1] == "reasoning_effort"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "method,suffix,payload",
+    [
+        ("GET", "settings", None),
+        ("GET", "subagents", None),
+        ("POST", "compact", None),
+        ("POST", "subagents/a1/cancel", None),
+        ("PUT", "persona", {"persona_id": "default"}),
+    ],
+)
+async def test_session_controls_require_login_and_ownership(
+    asgi_client, asgi_app, temp_db, method, suffix, payload
+):
+    await temp_db.initialize()
+    await temp_db.create_platform_session(
+        creator="someone-else", session_id="private-controls"
+    )
+    asgi_app.state.services.chat.db = temp_db
+    url = f"/api/v1/chat/sessions/private-controls/{suffix}"
+    anonymous = await asgi_client.request(method, url, json=payload)
+    assert anonymous.status_code == 401
+    foreign = await asgi_client.request(
+        method, url, json=payload, headers=_jwt_headers()
+    )
+    assert foreign.json()["status"] == "error"
+    assert "Permission denied" in foreign.json()["message"]

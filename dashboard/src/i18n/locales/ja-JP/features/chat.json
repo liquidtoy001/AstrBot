@@ -8,6 +8,8 @@
     "light": "ライト",
     "dark": "ダーク",
     "system": "システムに合わせる",
+    "checkUpdate": "更新を確認",
+    "account": "アカウント",
     "streaming": "ストリーミング出力",
     "streamingHint": "生成中の回答を順次表示します。ChatUI にのみ適用されます。",
     "reasoning": "思考内容を表示",
@@ -83,6 +85,8 @@
     "share": "共有",
     "newChat": "新しいチャット",
     "deleteChat": "この会話を削除",
+    "pin": "ピン留め",
+    "unpin": "ピン留めを解除",
     "editTitle": "タイトルを編集",
     "fullscreen": "全画面モード",
     "exitFullscreen": "全画面を終了",
@@ -99,7 +103,8 @@
     "interrupted": "中断（結果不明）",
     "interruptedDetail": "結果を受け取る前に実行が中断されました（停止・タイムアウト・エラー）。操作が反映されている可能性があるため、再実行の前に確認してください。",
     "done": "完了",
-    "running": "実行中"
+    "running": "実行中",
+    "awaitingApproval": "承認待ち"
   },
   "thread": {
     "title": "分岐",
@@ -113,7 +118,7 @@
   "conversation": {
     "loading": "会話を読み込み中",
     "loadFailed": "会話を読み込めませんでした",
-    "title": "会話",
+    "title": "最近の会話",
     "newConversation": "新しい会話",
     "noHistory": "会話履歴がありません",
     "systemStatus": "システム状態",
@@ -124,7 +129,18 @@
     "displayName": "セッション名",
     "displayNameUpdated": "セッション名を更新しました",
     "displayNameUpdateFailed": "セッション名の更新に失敗しました",
-    "confirmDelete": "「{name}」を削除しますか？この操作は元に戻せません。"
+    "confirmDelete": "「{name}」を削除しますか？この操作は元に戻せません。",
+    "edit": "会話を編集",
+    "project": "プロジェクト",
+    "noProject": "プロジェクトなし",
+    "pinned": "ピン留め",
+    "moveToProject": "プロジェクトに移動",
+    "workspacePath": "ワークスペースのパス",
+    "workspacePathHint": "空欄の場合は、プロジェクトのワークスペースまたは既定のフォルダーを使用します。ローカルフォルダーの絶対パス、または AstrBot ワークスペースディレクトリ内のサブフォルダー名を入力できます。",
+    "updateFailed": "会話設定の保存に失敗しました",
+    "moveFailed": "会話の移動に失敗しました",
+    "movedToProject": "プロジェクト「{title}」に移動しました",
+    "movedOutOfProject": "プロジェクトから外しました"
   },
   "modes": {
     "darkMode": "ダークモードに切り替え",
@@ -168,7 +184,11 @@
     "thinkSummary": "思考 {count} 回",
     "toolSummary": "ツール使用 {count} 回",
     "think": "思考",
-    "toolUsed": "ツールを使用"
+    "toolUsed": "ツールを使用",
+    "commandSummary": "{count} 個のコマンドを実行",
+    "fileSummary": "{count} 個のファイルを編集",
+    "subagentSummary": "{count} 個のサブエージェントを起動",
+    "otherToolSummary": "その他のツール {count} 回"
   },
   "history": {
     "edit": "メッセージを編集",
@@ -193,6 +213,11 @@
     "emoji": "アイコン（Emoji）",
     "description": "プロジェクトの説明（任意）",
     "moreSettings": "その他の設定",
+    "delete": "プロジェクトを削除",
+    "sharedMemory": {
+      "label": "プロジェクト内の会話で記憶を共有",
+      "hint": "オンにすると、プロジェクト内のすべての会話がプロジェクトフォルダーの MEMORY.md を読み込み、Agent は覚えておくべき内容をそこに書き込めます。このファイルは自分で編集することもできます。"
+    },
     "workspace": {
       "type": "ワークスペース",
       "session": "セッションごとに分離",
@@ -205,6 +230,23 @@
     "noSessions": "このプロジェクトには会話がありません",
     "noProjects": "プロジェクトがありません",
     "confirmDelete": "プロジェクト「{title}」を削除しますか？プロジェクト内の会話は削除されません。"
+  },
+  "botSessions": {
+    "tabs": {
+      "chats": "チャット",
+      "bots": "ボットのセッション"
+    },
+    "private": "個人チャット",
+    "group": "グループチャット",
+    "other": "その他",
+    "loading": "ボットのセッションを読み込み中",
+    "loadFailed": "ボットのセッションを読み込めませんでした",
+    "empty": "ボットはまだ他のプラットフォームで会話していません",
+    "readOnly": "読み取り専用です。ここに表示されるのは、このセッションでモデルが参照するコンテキストであり、完全なチャット履歴ではありません。ここからメッセージは送信できません。",
+    "conversation": "会話（最近の活動順）",
+    "noConversation": "このセッションにはまだ会話がありません",
+    "historyFailed": "会話を読み込めませんでした",
+    "showEarlier": "以前のメッセージを表示（{count} 件）"
   },
   "workspaceFiles": {
     "title": "ワークスペースのファイル",
@@ -239,6 +281,126 @@
   },
   "tokenUsage": {
     "tooltip": "{used} / {limit} トークン（{percent}%）"
+  },
+  "agentSettings": {
+    "title": "サブエージェント",
+    "hint": "この会話が使う設定プロファイルのサブエージェント設定です。同じプロファイルを使うボットプラットフォームにも反映されます。",
+    "hintOwn": "ChatUI 専用の設定プロファイルのサブエージェント設定です。ボットプラットフォームには影響しません。",
+    "profile": "設定プロファイル：{name}",
+    "ownTitle": "ボットプラットフォームと分ける",
+    "ownHint": "現在の設定を「ChatUI」プロファイルとして複製し、すべての ChatUI 会話をそれに振り分けます（個別にプロファイルを選んだ会話を除く）。以後ここでの変更はボットに影響しません。",
+    "ownAction": "専用プロファイルを作成",
+    "ownDone": "ChatUI 専用の設定を作成しました",
+    "save": "保存",
+    "saved": "保存しました",
+    "failed": "保存に失敗しました：{error}",
+    "loadFailed": "読み込みに失敗しました：{error}",
+    "needs2fa": "この変更には二段階認証が必要です。完全な設定ページで保存してください",
+    "subagentPage": "専用エージェントを管理",
+    "open": "完全な設定ページを開く"
+  },
+  "toolSummary": {
+    "run": "実行",
+    "runPython": "Python を実行",
+    "edit": "編集",
+    "read": "読み取り",
+    "search": "検索",
+    "spawn": "サブエージェントを起動",
+    "message": "サブエージェントにメッセージ",
+    "wait": "サブエージェントの完了を待機",
+    "list": "サブエージェント一覧を確認",
+    "result": "サブエージェントの結果を取得",
+    "cancel": "サブエージェントを停止"
+  },
+  "sessionPanel": {
+    "toggle": "セッションパネル",
+    "title": "セッション",
+    "session": {
+      "title": "この会話",
+      "model": "モデル",
+      "config": "設定プロファイル",
+      "persona": "ペルソナ",
+      "defaultPersona": "デフォルト（{name}）",
+      "noPersona": "ペルソナなし",
+      "newChat": "最初のメッセージを送信すると、この会話のペルソナを切り替えられます。",
+      "saveFailed": "保存に失敗しました：{error}"
+    },
+    "context": {
+      "title": "コンテキスト",
+      "used": "使用済み {percent}",
+      "usedNoLimit": "使用済み（上限不明）",
+      "untilCompact": "自動圧縮まで残り {tokens}",
+      "compactNow": "会話を圧縮",
+      "compacted": "圧縮しました：約 {before} → {after}。次の返信後に使用量を更新します。",
+      "compactFailed": "圧縮できませんでした：{error}",
+      "totalUsage": "この会話の累計：入力 {input}（キャッシュヒット {hit}%）· 出力 {output}",
+      "compactions": "この会話でコンテキストを {count} 回圧縮または切り詰めました",
+      "immediate": "すぐに圧縮",
+      "auto": "自動（約 {tokens}）",
+      "threshold": "自動圧縮のしきい値",
+      "nearCompaction": "自動圧縮のしきい値を超えています。次のリクエスト前に圧縮される可能性があります。",
+      "free": "空き",
+      "noData": "プロバイダーからの使用量はまだありません。メッセージを送信すると表示されます。",
+      "note": "使用量は直近リクエストの入力としてプロバイダーが報告した値です。内訳は文字数による推定を比例配分したものです。",
+      "toolsCount": "ツール定義 · {count}",
+      "parts": {
+        "system": "システムプロンプト",
+        "tools": "ツール定義",
+        "messages": "メッセージ",
+        "tool_results": "ツール結果",
+        "reasoning": "思考"
+      }
+    },
+    "changes": {
+      "title": "ファイルの変更"
+    },
+    "subagents": {
+      "title": "サブエージェント",
+      "activity": {
+        "queued": "待機中",
+        "thinking": "思考中",
+        "code": "コードを実行中",
+        "command": "コマンドを実行中",
+        "edit": "ファイルを編集中",
+        "view": "ファイルを確認中",
+        "computer": "コンピューターを操作中",
+        "search": "検索中",
+        "tool": "ツールを使用中",
+        "done": "完了",
+        "stopped": "停止済み",
+        "failed": "未完了"
+      },
+      "thinkingLevels": {
+        "low": "低",
+        "medium": "中",
+        "high": "高"
+      },
+      "empty": "この会話にはまだサブエージェントがありません。モデルにタスクの委任を頼むと作成されます。",
+      "disabled": "サブエージェントはオフです。設定 → AI → 機能 → サブエージェント でオンにしてください。",
+      "states": {
+        "pending": "待機中",
+        "running": "実行中",
+        "completed": "完了",
+        "failed": "失敗",
+        "cancelled": "停止済み",
+        "timed_out": "タイムアウト",
+        "interrupted": "中断"
+      },
+      "steps": "{count} ステップ",
+      "usage": "累計使用量：入力 {input}（キャッシュ {cached}）· 出力 {output}",
+      "usagePartial": "一部のリクエストは未報告のため実際はより多い",
+      "usageUnknown": "使用量は未報告",
+      "more": "ほか {count} 個のサブエージェント",
+      "less": "折りたたむ",
+      "persona": "ペルソナ {name}",
+      "context": "コンテキスト {tokens}",
+      "task": "タスク：",
+      "result": "結果：",
+      "tools": "ツール：",
+      "cancel": "停止",
+      "cancelConfirm": "サブエージェント「{name}」を停止しますか？待機中の指示も取り消されます。後でモデルから新しい指示を送れます。",
+      "note": "使用量はプロバイダー報告の累計です。コンテキストはサブエージェントの直近リクエストの値です。"
+    }
   },
   "refs": {
     "title": "参照",
@@ -288,15 +450,13 @@
     "empty": "ワークベンチビューが登録されていません。対応するプラグインを有効にしてください。",
     "loadError": "ビューを読み込めませんでした。",
     "retry": "再試行",
-
     "title": "ワークベンチ",
     "openView": "ワークベンチで開く",
     "hide": "ワークベンチを閉じる",
     "expand": "ワークベンチを拡大",
     "restore": "パネルサイズを戻す",
     "resize": "ワークベンチの幅を調整",
-    "closeTab": "{title} を閉じる",
-    "resize": "ワークベンチの幅を調整"
+    "closeTab": "{title} を閉じる"
   },
   "executionError": {
     "noModel": {
@@ -319,7 +479,100 @@
       "title": "返信を完了できませんでした",
       "description": "しばらくしてから再試行するか、詳細を開いて原因を確認してください。"
     },
+    "apiKey": {
+      "title": "API キーが拒否されました",
+      "description": "プロバイダーの API キーと権限を確認してから、もう一度お試しください。"
+    },
+    "rateLimit": {
+      "title": "レート制限または利用上限に達しました",
+      "description": "しばらく待ってから再試行するか、このプロバイダーのプランと利用上限を確認してください。"
+    },
+    "responsesApi": {
+      "title": "このモデルでツールを使うには Responses API が必要です",
+      "description": "このモデルのプロバイダー種別を OpenAI Responses に変更するか、ツール呼び出しをオフにしてください。"
+    },
+    "modelNotFound": {
+      "title": "モデルが見つかりません",
+      "description": "プロバイダー設定のモデル名を確認するか、別のモデルを選択してください。"
+    },
     "configureModels": "モデルを設定",
     "details": "詳細を表示"
+  },
+  "actionCard": {
+    "approved": "許可済み",
+    "rejected": "承認されませんでした",
+    "showDetails": "詳細を表示",
+    "hideDetails": "詳細を隠す",
+    "chosen": "選択済み：{label}",
+    "expired": "期限切れ"
+  },
+  "permissionMode": {
+    "title": "権限",
+    "workspace": {
+      "label": "ワークスペース",
+      "description": "この会話のワークスペースのみ読み書きし、shell と Python はサンドボックスで実行（確認なし）"
+    },
+    "workspace_no_ask": {
+      "label": "ワークスペース · 確認なし",
+      "description": "引き続きこの会話のワークスペースのみ。この会話では確認しません。もう一度「ワークスペース」を選ぶと確認を再開します"
+    },
+    "ask": {
+      "label": "承認を求める",
+      "description": "設定どおりのアクセス。リスト内のツールは毎回確認"
+    },
+    "full": {
+      "label": "フルアクセス",
+      "description": "設定どおりのアクセス。どのツールも確認しない"
+    },
+    "saveFailed": "権限モードを適用できませんでした：{error}"
+  },
+  "fileChange": {
+    "changes": "変更",
+    "line": "{line} 行目",
+    "truncated": "…（変更が多いため一部のみ表示）",
+    "undo": "この変更を元に戻す",
+    "undoCreate": "元に戻す（作成したファイルを削除）",
+    "confirm": "このファイルを変更前の内容に戻しますか？",
+    "confirmCreate": "この呼び出しで作成されたファイルを削除しますか？",
+    "done": "元に戻しました",
+    "reasons": {
+      "none": "プレビューなし",
+      "too_large": "ファイルが大きすぎます（512 KB 超）。プレビューと取り消しはできません",
+      "binary": "UTF-8 テキストではありません。プレビューと取り消しはできません",
+      "unreadable": "安全に読み取れる通常ファイルではありません（リンクなど）。プレビューも取り消しもできません"
+    }
+  },
+  "reasoningEffort": {
+    "title": "思考レベル",
+    "hint": "この会話のみ",
+    "unsupported": "このプロバイダー種別は会話ごとの調整に対応していません。プロバイダーの設定が使われます",
+    "levels": {
+      "low": "低",
+      "medium": "中",
+      "high": "高"
+    }
+  },
+  "messageActions": {
+    "edit": {
+      "title": "編集",
+      "description": "保存すると最新のメッセージとして送信され、ここから会話をやり直します。"
+    },
+    "retry": {
+      "title": "再生成",
+      "description": "この返信を再生成します。別のモデルも選べます。"
+    },
+    "copy": {
+      "title": "コピー",
+      "description": "このメッセージのテキストをコピーします。"
+    },
+    "stats": {
+      "title": "詳細",
+      "description": "この返信のトークン使用量と所要時間。"
+    }
+  },
+  "fastMode": {
+    "title": "高速モード",
+    "hint": "出力が速くなり、料金は高くなります（この会話のみ）",
+    "chip": "高速"
   }
 }

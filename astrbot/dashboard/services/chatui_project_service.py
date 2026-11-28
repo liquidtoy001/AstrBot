@@ -12,6 +12,7 @@ from astrbot.core.workspace import (
     WORKSPACE_TYPE_SESSION,
     normalize_project_workspace_type,
     normalize_workspace_path,
+    project_memory_file,
     resolve_project_workspace_root,
     workspace_path_to_root,
 )
@@ -56,6 +57,7 @@ class ChatUIProjectService:
             description=description,
             workspace_type=workspace_type,
             workspace_path=workspace_path,
+            shared_memory=payload.get("shared_memory") is True,
         )
         return self._serialize_project(project)
 
@@ -114,6 +116,14 @@ class ChatUIProjectService:
             description=payload.get("description"),
             workspace_type=workspace_type,
             workspace_path=workspace_path,
+            shared_memory=(
+                payload["shared_memory"]
+                if isinstance(payload.get("shared_memory"), bool)
+                else None
+            ),
+            pinned=(
+                payload["pinned"] if isinstance(payload.get("pinned"), bool) else None
+            ),
         )
 
     async def delete_project(self, username: str, project_id: str | None) -> None:
@@ -186,8 +196,9 @@ class ChatUIProjectService:
             username: Dashboard username.
             project_id: ChatUI project ID.
             relative_path: Directory path relative to the workspace root.
-            session_id: Optional owned project session for per-session workspaces.
-                Omitted or empty values retain the legacy default workspace.
+            session_id: Optional owned project session, for per-session workspaces
+                and for a conversation with its own workspace path. Omitted or
+                empty values retain the legacy default workspace.
 
         Returns:
             Directory metadata and its direct child entries.
@@ -217,6 +228,23 @@ class ChatUIProjectService:
                 project,
                 fallback_umo=fallback_umo,
             )
+            # Show the conversation's own workspace when it has one. Other
+            # session IDs keep being ignored for shared workspaces.
+            if session_id and not username.startswith(API_KEY_USERNAME_PREFIX):
+                session = await self.db.get_platform_session_by_id(session_id)
+                session_project = await self.db.get_project_by_session(
+                    session_id, username
+                )
+                workspace_path = normalize_workspace_path(
+                    getattr(session, "workspace_path", None)
+                )
+                if (
+                    workspace_path
+                    and session.creator == username
+                    and session_project
+                    and session_project.project_id == project_id
+                ):
+                    resolved_workspace_root = workspace_path_to_root(workspace_path)
         except ValueError as exc:
             raise ChatUIProjectServiceError(str(exc)) from exc
         workspace_root_path = os.path.normcase(
@@ -295,8 +323,9 @@ class ChatUIProjectService:
             username: Dashboard username.
             project_id: ChatUI project ID.
             relative_path: File path relative to the workspace root.
-            session_id: Optional owned project session for per-session workspaces.
-                Omitted or empty values retain the legacy default workspace.
+            session_id: Optional owned project session, for per-session workspaces
+                and for a conversation with its own workspace path. Omitted or
+                empty values retain the legacy default workspace.
 
         Returns:
             Relative path, UTF-8 content, and byte size.
@@ -344,8 +373,9 @@ class ChatUIProjectService:
             username: Dashboard username.
             project_id: ChatUI project ID.
             relative_path: File path relative to the workspace root.
-            session_id: Optional owned project session for per-session workspaces.
-                Omitted or empty values retain the legacy default workspace.
+            session_id: Optional owned project session, for per-session workspaces
+                and for a conversation with its own workspace path. Omitted or
+                empty values retain the legacy default workspace.
 
         Returns:
             Validated workspace root and absolute path to the workspace file.
@@ -375,6 +405,23 @@ class ChatUIProjectService:
                 project,
                 fallback_umo=fallback_umo,
             )
+            # Show the conversation's own workspace when it has one. Other
+            # session IDs keep being ignored for shared workspaces.
+            if session_id and not username.startswith(API_KEY_USERNAME_PREFIX):
+                session = await self.db.get_platform_session_by_id(session_id)
+                session_project = await self.db.get_project_by_session(
+                    session_id, username
+                )
+                workspace_path = normalize_workspace_path(
+                    getattr(session, "workspace_path", None)
+                )
+                if (
+                    workspace_path
+                    and session.creator == username
+                    and session_project
+                    and session_project.project_id == project_id
+                ):
+                    resolved_workspace_root = workspace_path_to_root(workspace_path)
         except ValueError as exc:
             raise ChatUIProjectServiceError(str(exc)) from exc
         workspace_root_path = os.path.normcase(
@@ -454,6 +501,13 @@ class ChatUIProjectService:
                 )
             except ValueError:
                 resolved_workspace_path = None
+        shared_memory = bool(getattr(project, "shared_memory", False))
+        memory_path = None
+        if shared_memory:
+            try:
+                memory_path = str(project_memory_file(project))
+            except ValueError:
+                memory_path = None
         return {
             "project_id": project.project_id,
             "title": project.title,
@@ -462,6 +516,9 @@ class ChatUIProjectService:
             "workspace_type": workspace_type,
             "workspace_path": workspace_path,
             "resolved_workspace_path": resolved_workspace_path,
+            "shared_memory": shared_memory,
+            "pinned": bool(getattr(project, "pinned", False)),
+            "memory_path": memory_path,
             "created_at": to_utc_isoformat(project.created_at),
             "updated_at": to_utc_isoformat(project.updated_at),
         }
@@ -473,6 +530,8 @@ class ChatUIProjectService:
             "platform_id": session.platform_id,
             "creator": session.creator,
             "display_name": session.display_name,
+            "workspace_path": session.workspace_path,
+            "pinned": session.pinned,
             "is_group": session.is_group,
             "created_at": to_utc_isoformat(session.created_at),
             "updated_at": to_utc_isoformat(session.updated_at),

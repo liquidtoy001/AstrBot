@@ -104,6 +104,40 @@
           <span>{{ tm("actions.providerConfig") }}</span>
         </v-btn>
 
+        <!-- Which list the sidebar shows below: the bot's sessions or ChatUI's chats. -->
+        <template v-if="isSidebarCollapsed">
+          <button
+            v-for="tab in sidebarTabs"
+            :key="tab.key"
+            class="new-chat-btn icon-only chat-sidebar-rail-btn"
+            :class="{
+              'sidebar-workspace-btn--active':
+                sidebarTab === tab.key && !isProviderWorkspace,
+            }"
+            type="button"
+            :title="tm(`botSessions.tabs.${tab.key}`)"
+            @click="selectSidebarTab(tab.key)"
+          >
+            <component :is="tab.icon" :size="18" class="sidebar-action-icon" />
+          </button>
+        </template>
+        <v-btn
+          v-for="tab in sidebarTabs"
+          v-else
+          :key="tab.key"
+          class="new-chat-btn"
+          :class="{
+            'sidebar-workspace-btn--active':
+              sidebarTab === tab.key && !isProviderWorkspace,
+          }"
+          variant="text"
+          :aria-pressed="sidebarTab === tab.key"
+          @click="selectSidebarTab(tab.key)"
+        >
+          <component :is="tab.icon" :size="18" class="sidebar-action-icon mr-2" />
+          <span>{{ tm(`botSessions.tabs.${tab.key}`) }}</span>
+        </v-btn>
+
         <button
           v-if="isSidebarCollapsed"
           class="new-chat-btn icon-only chat-sidebar-rail-btn"
@@ -119,12 +153,39 @@
         </v-btn>
       </div>
 
+      <BotSessionList
+        v-if="!isSidebarCollapsed && sidebarTab === 'bots'"
+        :active-umo="selectedBotSession?.umo"
+        @select="selectBotSession"
+      />
+
       <div
         v-if="!isSidebarCollapsed"
+        v-show="sidebarTab === 'chats'"
         ref="sidebarContent"
         class="sidebar-content"
         @scroll.passive="loadMoreSessions"
       >
+        <section v-if="pinnedSessions.length" class="sidebar-section session-list">
+          <div class="sidebar-section-header pinned-section-header">
+            {{ tm("conversation.pinned") }}
+          </div>
+          <SidebarSessionRow
+            v-for="session in pinnedSessions"
+            :key="session.session_id"
+            :session-id="session.session_id"
+            :title="sessionTitle(session)"
+            :active="!isProviderWorkspace && currSessionId === session.session_id"
+            :running="isSessionRunning(session.session_id)"
+            :note="session.project_title || ''"
+            pinned
+            @select="selectSession(session.session_id)"
+            @toggle-pin="toggleSessionPin(session)"
+            @delete="deleteSidebarSession(session)"
+            @menu="openSessionMenu($event, session)"
+          />
+        </section>
+
         <ProjectList
           ref="sidebarProjects"
           :projects="projects"
@@ -139,11 +200,27 @@
           @toggle-project="handleProjectToggle"
           @select-project="selectProject"
           @select-session="selectProjectSession"
-          @edit-session-title="editProjectSessionTitle"
           @delete-session="deleteProjectSession"
+          @move-session="moveSessionToProject"
+          @pin-project="toggleProjectPin"
+          @pin-session="toggleSessionPin"
+          @session-menu="openSessionMenu"
         />
 
-        <section class="sidebar-section session-list">
+        <!-- Dropping a project's conversation here takes it out of the project. -->
+        <section
+          class="sidebar-section session-list"
+          @dragover="
+            $event.dataTransfer?.types.includes(SESSION_DRAG_TYPE) &&
+            $event.preventDefault()
+          "
+          @drop.prevent="
+            moveSessionToProject(
+              $event.dataTransfer?.getData(SESSION_DRAG_TYPE) || '',
+              null,
+            )
+          "
+        >
           <div class="sidebar-section-header">
             <button
               type="button"
@@ -161,53 +238,19 @@
               <ChevronRight v-else :size="16" aria-hidden="true" />
             </button>
           </div>
-          <div
-            v-for="session in sidebarSessions"
+          <SidebarSessionRow
+            v-for="session in unpinnedSessions"
             v-show="sessionsExpanded"
             :key="session.session_id"
-            class="session-item"
-            :class="{
-              active:
-                !isProviderWorkspace && currSessionId === session.session_id,
-              running: isSessionRunning(session.session_id),
-            }"
-            role="button"
-            tabindex="0"
-            @click="selectSession(session.session_id)"
-            @keydown.enter="selectSession(session.session_id)"
-            @keydown.space.prevent="selectSession(session.session_id)"
-          >
-            <span class="session-title">{{ sessionTitle(session) }}</span>
-            <div class="session-actions" @click.stop>
-              <v-btn
-                icon
-                size="x-small"
-                variant="text"
-                class="session-action-btn"
-                :title="tm('conversation.editDisplayName')"
-                @click="editSidebarSessionTitle(session)"
-              >
-                <Pencil :size="15" />
-              </v-btn>
-              <v-btn
-                icon
-                size="x-small"
-                variant="text"
-                class="session-action-btn"
-                :title="tm('actions.deleteChat')"
-                @click="deleteSidebarSession(session)"
-              >
-                <Trash2 :size="15" />
-              </v-btn>
-            </div>
-            <v-progress-circular
-              v-if="isSessionRunning(session.session_id)"
-              class="session-progress"
-              indeterminate
-              size="16"
-              width="2"
-            />
-          </div>
+            :session-id="session.session_id"
+            :title="sessionTitle(session)"
+            :active="!isProviderWorkspace && currSessionId === session.session_id"
+            :running="isSessionRunning(session.session_id)"
+            @select="selectSession(session.session_id)"
+            @toggle-pin="toggleSessionPin(session)"
+            @delete="deleteSidebarSession(session)"
+            @menu="openSessionMenu($event, session)"
+          />
           <v-progress-linear
             v-if="sessionsExpanded && sessionsPagination.loading"
             color="primary"
@@ -233,10 +276,18 @@
           :aria-label="t('core.common.settings')"
           @click="settingsOpen = true"
         >
-          <Settings
-            :size="20"
-            :class="['sidebar-action-icon', { 'mr-2': !isSidebarCollapsed }]"
-          />
+          <!-- The update dot the header's options menu used to carry. -->
+          <v-badge
+            :model-value="chatHeader.updateAvailable && !chatboxMode"
+            color="primary"
+            dot
+            floating
+          >
+            <Settings
+              :size="20"
+              :class="['sidebar-action-icon', { 'mr-2': !isSidebarCollapsed }]"
+            />
+          </v-badge>
           <span v-if="!isSidebarCollapsed">{{
             t("core.common.settings")
           }}</span>
@@ -263,6 +314,13 @@
       />
     </v-navigation-drawer>
 
+    <ChatContextMenu
+      v-model="sessionMenuOpen"
+      :position="sessionMenuPosition"
+      :items="sessionMenuItems"
+      @select="handleSessionMenu"
+    />
+
     <ChatSettingsDialog
       v-model="settingsOpen"
       v-model:enable-streaming="enableStreaming"
@@ -272,6 +330,8 @@
       v-model:stt-provider="selectedSttProvider"
       :stt-providers="sttProviders"
       @configure-stt="openProviderWorkspace('speech_to_text')"
+      :session-id="currSessionId || null"
+      :account-actions="!chatboxMode"
     />
 
     <main
@@ -281,6 +341,7 @@
         'has-side-panel':
           workbenchVisible ||
           threadPanelOpen ||
+          sessionPanelOpen ||
           refsSidebarOpen ||
           chatHeader.workspaceFilesOpen,
       }"
@@ -311,12 +372,17 @@
         />
       </section>
 
+      <BotSessionView
+        v-else-if="selectedBotSession"
+        :session="selectedBotSession"
+      />
+
       <ProjectView
         v-else-if="selectedProject"
         :project="selectedProject"
         :sessions="projectSessions"
         @select-session="selectProjectSession"
-        @edit-session-title="editProjectSessionTitle"
+        @edit-session-title="openSessionEditDialog"
         @delete-session="deleteProjectSession"
       >
         <section class="project-composer-shell">
@@ -343,6 +409,7 @@
             :failed-uploads="failedUploadViews"
             :active-uploads="activeUploadViews"
             :placeholder="tm('input.projectPlaceholder')"
+            v-model:permission-mode="permissionMode"
             @send="sendCurrentMessage"
             @stop="stopCurrentSession"
             @remove-image="removeImage"
@@ -367,16 +434,29 @@
         :class="{ 'is-empty': isEmptyChat }"
       >
         <Teleport to="#chat-workbench-header">
-          <button
-            v-if="!workbenchVisible"
-            type="button"
-            class="workbench-launcher"
+          <!-- Stays in the top bar while the workbench is open, like the
+               session panel button, and uses the same button and icon set:
+               highlighted while open, click again to close. -->
+          <v-btn
+            class="chat-action-btn workspace-files-trigger workbench-launcher"
+            :class="{ 'workspace-files-trigger--active': workbenchVisible }"
+            variant="text"
+            size="small"
+            rounded="sm"
+            icon
             :title="tm('workbench.title')"
             :aria-label="tm('workbench.title')"
-            @click="workbench?.tabs.length ? (workbench.open = true) : openWorkbenchPage()"
+            :aria-pressed="workbenchVisible"
+            @click="
+              workbenchVisible && workbench
+                ? (workbench.open = false)
+                : workbench?.tabs.length
+                  ? (workbench.open = true)
+                  : openWorkbenchPage()
+            "
           >
-            <PanelRightOpen :size="18" />
-          </button>
+            <v-icon size="20">mdi-web</v-icon>
+          </v-btn>
         </Teleport>
         <v-progress-linear
           v-if="activeSessionPagination?.loading"
@@ -498,6 +578,7 @@
             :token-usage="tokenUsageIndicator"
             :session-id="currSessionId || null"
             :current-session="currentSession"
+            v-model:permission-mode="permissionMode"
             :reply-to="chatInputReplyTarget"
             :send-shortcut="sendShortcut"
             :show-provider-selector="false"
@@ -520,7 +601,22 @@
             @paste-image="handlePaste"
             @file-select="handleFilesSelected"
             @clear-reply="replyTarget = null"
-          />
+          >
+            <template #extension>
+              <ButtonActionRow
+                v-if="dockedApproval"
+                :key="String(dockedApproval.message.id)"
+                :part="dockedApproval.part"
+                docked
+                @callback="
+                  handleButtonClick({
+                    message: dockedApproval.message,
+                    callbackData: $event,
+                  })
+                "
+              />
+            </template>
+          </ChatInput>
         </section>
       </div>
     </main>
@@ -570,38 +666,14 @@
       :saving="savingProject"
       @save="saveProject"
     />
-    <v-dialog v-model="sessionTitleDialogOpen" max-width="420">
-      <v-card>
-        <v-card-title class="text-h3 pa-4 pb-0 pl-6">
-          {{ tm("conversation.editDisplayName") }}
-        </v-card-title>
-        <v-card-text>
-          <v-text-field
-            v-model="sessionTitleDraft"
-            :label="tm('conversation.displayName')"
-            variant="outlined"
-            density="comfortable"
-            hide-details
-            autofocus
-            @keydown.enter="saveSessionTitleDialog"
-          />
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="sessionTitleDialogOpen = false">
-            {{ t("core.common.cancel") }}
-          </v-btn>
-          <v-btn
-            color="primary"
-            variant="tonal"
-            :loading="savingSessionTitle"
-            @click="saveSessionTitleDialog"
-          >
-            {{ t("core.common.save") }}
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <SessionEditDialog
+      v-model="sessionEditOpen"
+      :session="editingSession"
+      :projects="projects"
+      :saving="savingSession"
+      :error-message="sessionEditError"
+      @save="saveSessionEdit"
+    />
     <ThreadPanel
       v-model="threadPanelOpen"
       :thread="activeThread"
@@ -615,7 +687,6 @@
       v-if="workbench?.tabs.length"
       :open="workbenchVisible"
       :session-id="currSessionId"
-      header-target="#chat-workbench-header"
       :tabs="workbench.tabs"
       :active-id="workbench.activeId"
       :is-dark="isDark"
@@ -625,6 +696,15 @@
       @new-tab="openWorkbenchPage()"
       @open-page="openWorkbenchPage"
       @close="workbench.open = false"
+    />
+    <SessionPanel
+      v-model="sessionPanelOpen"
+      :messages="activeMessages"
+      :used="latestContextTokens"
+      :limit="contextLimit(currentTokenProvider, currentTokenMetadata)"
+      :model="[currentProviderId, currentModelName].filter(Boolean).join(' / ')"
+      :session-id="currSessionId || null"
+      :running="Boolean(currSessionId && isSessionRunning(currSessionId))"
     />
     <RefsSidebar v-model="refsSidebarOpen" :refs="selectedRefs" />
     <WorkspaceFilesPanel
@@ -663,10 +743,14 @@ import {
   ChevronLeft,
   ChevronDown,
   ChevronRight,
+  Bot,
   Box,
+  FolderInput,
+  MessagesSquare,
   PanelLeft,
-  PanelRightOpen,
   Pencil,
+  Pin,
+  PinOff,
   Settings,
   SquarePen,
   Trash2,
@@ -678,12 +762,30 @@ import ProjectDialog, {
   type ProjectFormData,
 } from "@/components/chat/ProjectDialog.vue";
 import ProjectList, { type Project } from "@/components/chat/ProjectList.vue";
+import BotSessionList, {
+  type BotSession,
+} from "@/components/chat/BotSessionList.vue";
+import BotSessionView from "@/components/chat/BotSessionView.vue";
+import ChatContextMenu from "@/components/chat/ChatContextMenu.vue";
+import SidebarSessionRow from "@/components/chat/SidebarSessionRow.vue";
 import ProjectView from "@/components/chat/ProjectView.vue";
-import ChatInput from "@/components/chat/ChatInput.vue";
+import SessionEditDialog, {
+  type SessionEditData,
+} from "@/components/chat/SessionEditDialog.vue";
+import ChatInput, {
+  type ChatPermissionMode,
+} from "@/components/chat/ChatInput.vue";
+import ButtonActionRow from "@/components/chat/ButtonActionRow.vue";
+import {
+  approvalCardKey,
+  latestOpenApproval,
+} from "@/composables/useActionRowChoices";
 import ChatMessageList from "@/components/chat/ChatMessageList.vue";
 import ChatUILogo from "@/components/chat/ChatUILogo.vue";
 import type { RegenerateModelSelection } from "@/components/chat/RegenerateMenu.vue";
 import ChatLoadError from "@/components/chat/ChatLoadError.vue";
+import SessionPanel from "@/components/chat/SessionPanel.vue";
+import { useSessionSubagentsPolling } from "@/composables/useSessionSubagents";
 import ThreadPanel from "@/components/chat/ThreadPanel.vue";
 import ChatWorkbench from "@/components/chat/ChatWorkbench.vue";
 import { workbenchChatKey } from "@/utils/chatViews";
@@ -701,9 +803,14 @@ import {
 } from "@/composables/useMessages";
 import { useMediaHandling } from "@/composables/useMediaHandling";
 import { useChatVoice } from "@/composables/useChatVoice";
-import { useProjects } from "@/composables/useProjects";
+import { SESSION_DRAG_TYPE, useProjects } from "@/composables/useProjects";
 import { useDragUpload } from "@/composables/useDragUpload";
 import { useProviderModelSelection } from "@/composables/useProviderModelSelection";
+import {
+  clearChatSessionPrefs,
+  readChatSessionPrefs,
+  writeChatSessionPref,
+} from "@/utils/chatSessionPrefs.mjs";
 import { useChatHeaderStore } from "@/stores/chatHeader";
 import { useHeaderContextStore } from "@/stores/headerContext";
 import { useMobileDrawerStore } from "@/stores/mobileDrawer";
@@ -767,7 +874,9 @@ const {
   createProject,
   updateProject,
   deleteProject: deleteProjectById,
+  setProjectPinned,
   addSessionToProject,
+  removeSessionFromProject,
   getProjectSessions,
 } = useProjects();
 
@@ -808,11 +917,11 @@ const projectDialogOpen = ref(false);
 const editingProject = ref<Project | null>(null);
 const projectDialogError = ref("");
 const savingProject = ref(false);
-const sessionTitleDialogOpen = ref(false);
-const sessionTitleDraft = ref("");
-const editingSessionTitleId = ref("");
-const refreshProjectSessionsAfterTitleSave = ref(false);
-const savingSessionTitle = ref(false);
+const sessionEditOpen = ref(false);
+const editingSessionId = ref("");
+const editingSession = ref<SessionEditData | null>(null);
+const sessionEditError = ref("");
+const savingSession = ref(false);
 const messageEditDraft = ref("");
 const editingMessage = ref<ChatRecord | null>(null);
 const savingMessageEdit = ref(false);
@@ -833,6 +942,31 @@ watch(sessionsExpanded, (expanded) => {
     preferences.global.sessionsExpanded = expanded;
   });
 });
+
+// Which list the sidebar shows: ChatUI's own conversations or the bot's
+// sessions on other platforms.
+const sidebarTab = ref<"chats" | "bots">(
+  chatPreferences().global.sidebarTab === "bots" ? "bots" : "chats",
+);
+
+watch(sidebarTab, (tab) => {
+  chatPreferences((preferences) => {
+    preferences.global.sidebarTab = tab;
+  });
+});
+
+const sidebarTabs = [
+  { key: "bots", icon: Bot },
+  { key: "chats", icon: MessagesSquare },
+] as const;
+
+// Choosing a list also leaves the model settings, which share these rows.
+// The collapsed rail has no room for the list, so the sidebar opens.
+function selectSidebarTab(tab: "chats" | "bots") {
+  sidebarTab.value = tab;
+  showChatWorkspace();
+  if (isSidebarCollapsed.value) customizer.SET_CHAT_SIDEBAR_COLLAPSED(false);
+}
 
 const sidebarProjects = ref<InstanceType<typeof ProjectList> | null>(null);
 const sidebarProjectElement = computed<HTMLElement | null>(
@@ -855,6 +989,11 @@ let autoScrollFrame: number | null = null;
 const replyTarget = ref<ChatRecord | null>(null);
 const threadPanelOpen = ref(false);
 const activeThread = ref<ChatThread | null>(null);
+// The single right panel (session overview), toggled from the header.
+const sessionPanelOpen = computed({
+  get: () => chatHeader.sessionPanelOpen,
+  set: (open: boolean) => chatHeader.SET_SESSION_PANEL_OPEN(open),
+});
 const deletingThread = ref(false);
 const refsSidebarOpen = ref(false);
 const selectedRefs = ref<Record<string, unknown> | null>(null);
@@ -973,6 +1112,25 @@ function toggleChatSidebar() {
   customizer.SET_CHAT_SIDEBAR_COLLAPSED(!customizer.chatSidebarCollapsed);
 }
 
+watch(sessionPanelOpen, (open) => {
+  if (!open) return;
+  chatHeader.SET_WORKSPACE_FILES_OPEN(false);
+  threadPanelOpen.value = false;
+  refsSidebarOpen.value = false;
+});
+// The header's project files button only flips its own flag, so close the
+// other right panels here; otherwise files and session stay open together.
+watch(
+  () => chatHeader.workspaceFilesOpen,
+  (open) => {
+    if (!open) return;
+    sessionPanelOpen.value = false;
+    threadPanelOpen.value = false;
+    activeThread.value = null;
+    refsSidebarOpen.value = false;
+  },
+);
+
 const {
   loadingMessages,
   sending,
@@ -1003,6 +1161,14 @@ const {
     }
   },
 });
+
+// Poll the conversation's sub-agents once for the panel and reply chips.
+useSessionSubagentsPolling(
+  computed(() => currSessionId.value || null),
+  computed(() =>
+    Boolean(currSessionId.value && isSessionRunning(currSessionId.value)),
+  ),
+);
 
 function handleButtonClick(payload: {
   message: ChatRecord;
@@ -1078,6 +1244,12 @@ const sidebarSessions = computed(() => {
   }
   return sessions.value;
 });
+const pinnedSessions = computed(() =>
+  sidebarSessions.value.filter((session) => session.pinned),
+);
+const unpinnedSessions = computed(() =>
+  sidebarSessions.value.filter((session) => !session.pinned),
+);
 const currentSessionTitle = computed(() =>
   currentSession.value ? sessionTitle(currentSession.value) : "",
 );
@@ -1109,7 +1281,7 @@ const workbenchVisible = computed(() =>
 watch(workbenchVisible, (open) => {
   if (open) closeSecondaryPanels();
 });
-watch([threadPanelOpen, refsSidebarOpen, () => chatHeader.workspaceFilesOpen], (panels) => {
+watch([threadPanelOpen, refsSidebarOpen, sessionPanelOpen, () => chatHeader.workspaceFilesOpen], (panels) => {
   if (panels.some(Boolean) && workbench.value) workbench.value.open = false;
 });
 const chatHeaderTitle = computed(
@@ -1198,7 +1370,63 @@ const {
   selectedProviderId: currentProviderId,
   selectedModelName: currentModelName,
   setSelection: setProviderSelection,
+  reasoningEffort,
+  fastMode,
 } = useProviderModelSelection();
+
+// Per-conversation thinking level, saved and loaded like the permission mode
+// below; a new conversation starts from the default level.
+watch(reasoningEffort, (effort) => {
+  writeChatSessionPref(currSessionId.value, "reasoning_effort", effort);
+});
+// Per-conversation permission mode: saved with the conversation's options as
+// soon as it changes (or on the first send of a new conversation); a new
+// conversation starts from "ask", the default, which is not stored. A change
+// is also applied to work already running in the conversation that was
+// active when it was made.
+const permissionMode = ref<ChatPermissionMode>("ask");
+watch(
+  permissionMode,
+  async (mode, _previous, onCleanup) => {
+    const sessionId = currSessionId.value;
+    writeChatSessionPref(
+      sessionId,
+      "permission_mode",
+      mode === "ask" ? "" : mode,
+    );
+    if (!sessionId) return;
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    try {
+      const response = await chatApi.setPermissionMode(sessionId, mode);
+      if (response.data?.status !== "ok") {
+        throw new Error(response.data?.message || "Permission update failed");
+      }
+    } catch (error) {
+      if (current && currSessionId.value === sessionId) {
+        toast.error(
+          tm("permissionMode.saveFailed", {
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    }
+  },
+  // Sync, so the session that owned the change is captured before a route
+  // change can switch it.
+  { flush: "sync" },
+);
+watch(fastMode, (enabled) => {
+  writeChatSessionPref(currSessionId.value, "fast_mode", enabled);
+});
+watch(currSessionId, (sessionId) => {
+  if (sessionId) return;
+  reasoningEffort.value = "";
+  permissionMode.value = "ask";
+  fastMode.value = false;
+});
 
 function readSessionProviderSelection(sessionId: string) {
   const selection = chatPreferences().sessions[sessionId]?.provider;
@@ -1226,6 +1454,15 @@ watch([currentProviderId, currentModelName], ([providerId, modelName]) => {
 });
 
 provide("isDark", isDark);
+provide("approvalPermissionMode", permissionMode);
+
+// The newest unanswered approval card is shown on the input box instead of
+// in the message list; the list keeps a one-line record once it is answered.
+const dockedApproval = computed(() => latestOpenApproval(activeMessages.value));
+provide(
+  "approvalDockKey",
+  computed(() => approvalCardKey(dockedApproval.value?.part)),
+);
 
 watch(
   [chatHeaderTitle, chatHeaderSubtitle, activeProject, currentSession, isProviderWorkspace],
@@ -1243,18 +1480,17 @@ watch(
 
 watch(
   () => chatHeader.renameRequest,
-  (request) => {
+  async (request) => {
     if (!request) return;
     chatHeader.renameRequest = null;
-    // Save the header's in-place edit through the rename dialog's save path,
-    // for the conversation that was open when editing started.
-    editingSessionTitleId.value = request.sessionId;
-    sessionTitleDraft.value = request.title;
-    refreshProjectSessionsAfterTitleSave.value = false;
-    saveSessionTitleDialog().catch((error) => {
-      console.error("Failed to rename the conversation:", error);
-      toast.error(tm("conversation.displayNameUpdateFailed"));
-    });
+    // Save the header's in-place edit through the conversation dialog's save
+    // path, for the conversation that was open when editing started. Only the
+    // name changes, and the dialog itself stays closed.
+    openSessionEditDialog(request.sessionId);
+    sessionEditOpen.value = false;
+    if (!editingSession.value) return;
+    await saveSessionEdit({ ...editingSession.value, display_name: request.title });
+    if (sessionEditError.value) toast.error(sessionEditError.value);
   },
 );
 
@@ -1265,6 +1501,7 @@ watch(
     threadSelection.visible = false;
     threadPanelOpen.value = false;
     activeThread.value = null;
+    sessionPanelOpen.value = false;
     refsSidebarOpen.value = false;
     selectedRefs.value = null;
   },
@@ -1436,6 +1673,7 @@ function closeSecondaryPanels() {
   threadSelection.visible = false;
   threadPanelOpen.value = false;
   activeThread.value = null;
+  sessionPanelOpen.value = false;
   refsSidebarOpen.value = false;
   selectedRefs.value = null;
   chatHeader.SET_WORKSPACE_FILES_OPEN(false);
@@ -1452,7 +1690,14 @@ async function openProviderWorkspace(type = "chat_completion") {
   await router.push({ path: `${basePath()}/models`, query: { type } });
 }
 
-function sessionTitle(session: Session) {
+/** What the sidebar needs of a conversation, in a project or not. */
+type SidebarSession = {
+  session_id: string;
+  display_name?: string | null;
+  pinned?: boolean;
+};
+
+function sessionTitle(session: SidebarSession) {
   return session.display_name?.trim() || tm("conversation.newConversation");
 }
 
@@ -1520,6 +1765,29 @@ async function selectProject(projectId: string) {
   await focusChatInput();
 }
 
+// The bot session shown read-only in place of a conversation.
+const selectedBotSession = ref<BotSession | null>(null);
+
+async function selectBotSession(session: BotSession) {
+  showChatWorkspace();
+  selectedProjectId.value = null;
+  currSessionId.value = "";
+  replyTarget.value = null;
+  await router.push(basePath());
+  selectedBotSession.value = session;
+}
+
+// Opening a conversation, a project or the model settings leaves the bot session.
+watch(
+  () =>
+    Boolean(
+      currSessionId.value || selectedProjectId.value || isProviderWorkspace.value,
+    ),
+  (busy) => {
+    if (busy) selectedBotSession.value = null;
+  },
+);
+
 async function loadProjectSessions(projectId = selectedProjectId.value) {
   if (!projectId) {
     projectSessions.value = [];
@@ -1566,80 +1834,230 @@ async function handleDeleteProject(projectId: string) {
   }
 }
 
-function openSessionTitleDialog(
-  sessionId: string,
-  title: string,
-  refreshProjectSessions = false,
-) {
-  editingSessionTitleId.value = sessionId;
-  sessionTitleDraft.value = title;
-  refreshProjectSessionsAfterTitleSave.value = refreshProjectSessions;
-  sessionTitleDialogOpen.value = true;
+function openSessionEditDialog(sessionId: string) {
+  const session = [
+    ...sessions.value,
+    ...Object.values(projectSessionsById.value).flat(),
+    ...Object.values(sessionDetails),
+  ].find((item) => item.session_id === sessionId);
+  editingSessionId.value = sessionId;
+  editingSession.value = {
+    display_name: session?.display_name || "",
+    project_id: sessionProjectId(sessionId),
+    workspace_path: session?.workspace_path || "",
+  };
+  sessionEditError.value = "";
+  sessionEditOpen.value = true;
 }
 
-async function saveSessionTitleDialog() {
-  if (!editingSessionTitleId.value) return;
+async function saveSessionEdit(data: SessionEditData) {
+  const sessionId = editingSessionId.value;
+  const before = editingSession.value;
+  if (!sessionId || !before) return;
 
-  savingSessionTitle.value = true;
+  savingSession.value = true;
+  sessionEditError.value = "";
   try {
-    const sessionId = editingSessionTitleId.value;
-    const displayName = sessionTitleDraft.value.trim();
-    await chatApi.updateSession(sessionId, {
-      display_name: displayName,
+    // The path is validated on save, so only send it when it changed.
+    const response = await chatApi.updateSession(sessionId, {
+      display_name: data.display_name,
+      ...(data.workspace_path !== before.workspace_path
+        ? { workspace_path: data.workspace_path }
+        : {}),
     });
-    updateSessionTitle(sessionId, displayName);
-    if (sessionDetails[sessionId]) {
-      sessionDetails[sessionId].display_name = displayName;
+    if (response.data?.status === "error") {
+      sessionEditError.value =
+        response.data.message || tm("conversation.updateFailed");
+      return;
     }
-    const projectSession = projectSessions.value.find(
-      (session) => session.session_id === sessionId,
-    );
-    if (projectSession) {
-      projectSession.display_name = displayName;
+    for (const session of [
+      ...sessions.value,
+      ...projectSessions.value,
+      ...Object.values(projectSessionsById.value).flat(),
+      ...Object.values(sessionDetails),
+    ]) {
+      if (session.session_id !== sessionId) continue;
+      session.display_name = data.display_name;
+      session.workspace_path = data.workspace_path || null;
     }
-    Object.values(projectSessionsById.value).forEach((projectSessionList) => {
-      const cachedProjectSession = projectSessionList.find(
-        (session) => session.session_id === sessionId,
-      );
-      if (cachedProjectSession) {
-        cachedProjectSession.display_name = displayName;
+    if (data.project_id !== before.project_id) {
+      if (!(await moveSessionToProject(sessionId, data.project_id || null))) {
+        // The other fields are saved; keep the dialog open on the new state.
+        editingSession.value = { ...data, project_id: before.project_id };
+        return;
       }
-    });
-    if (refreshProjectSessionsAfterTitleSave.value) {
-      await loadProjectSessions();
+    } else if (before.project_id) {
+      await loadProjectSessions(before.project_id);
     } else {
       await getSessions();
     }
-    sessionTitleDialogOpen.value = false;
+    sessionEditOpen.value = false;
+  } catch (error) {
+    sessionEditError.value = tm("conversation.updateFailed");
+    console.error("Failed to update session:", error);
   } finally {
-    savingSessionTitle.value = false;
+    savingSession.value = false;
   }
 }
 
-function editSidebarSessionTitle(session: Session) {
-  openSessionTitleDialog(session.session_id, session.display_name || "");
+/** The project a conversation belongs to, or an empty string. */
+function sessionProjectId(sessionId: string) {
+  return (
+    sessionProjects[sessionId]?.project_id ||
+    sessions.value.find((session) => session.session_id === sessionId)
+      ?.project_id ||
+    Object.keys(projectSessionsById.value).find((projectId) =>
+      projectSessionsById.value[projectId].some(
+        (session) => session.session_id === sessionId,
+      ),
+    ) ||
+    ""
+  );
 }
 
-async function deleteSidebarSession(session: Session) {
+/** Move a conversation into a project, or out of its project with null. */
+async function moveSessionToProject(
+  sessionId: string,
+  projectId: string | null,
+) {
+  const sourceId = sessionProjectId(sessionId);
+  if (!sessionId || (projectId || "") === sourceId) return true;
+
+  const moved = projectId
+    ? await addSessionToProject(sessionId, projectId)
+    : await removeSessionFromProject(sessionId);
+  if (!moved) {
+    toast.error(tm("conversation.moveFailed"));
+    return false;
+  }
+  const project = projects.value.find((item) => item.project_id === projectId);
+  sessionProjects[sessionId] = project
+    ? {
+        project_id: project.project_id,
+        title: project.title,
+        emoji: project.emoji,
+      }
+    : null;
+  await Promise.all([
+    getSessions(),
+    ...[sourceId, projectId]
+      .filter((id): id is string => Boolean(id))
+      .map((id) => loadProjectSessions(id)),
+  ]);
+  toast.success(
+    project
+      ? tm("conversation.movedToProject", { title: project.title })
+      : tm("conversation.movedOutOfProject"),
+  );
+  return true;
+}
+
+async function deleteSidebarSession(session: SidebarSession) {
   const title = sessionTitle(session);
   const message = tm("conversation.confirmDelete", { name: title });
   if (!(await askForConfirmation(message, confirmDialog))) return;
 
   const wasCurrent = currSessionId.value === session.session_id;
+  const projectId = sessionProjectId(session.session_id);
   await deleteSession(session.session_id);
+  if (projectId) await loadProjectSessions(projectId);
   if (wasCurrent) {
     selectedProjectId.value = null;
     await router.push(basePath());
   }
 }
 
+/** Pin a conversation, or unpin a pinned one, and reload the list it is in. */
+async function toggleSessionPin(session: SidebarSession) {
+  try {
+    const response = await chatApi.updateSession(session.session_id, {
+      pinned: !session.pinned,
+    });
+    if (response.data.status !== "ok") throw new Error(response.data.message || "");
+  } catch (error) {
+    console.error("Failed to pin the conversation:", error);
+    toast.error(tm("conversation.updateFailed"));
+    return;
+  }
+  // A pinned conversation is listed at the top of the sidebar and, when it
+  // is in a project, first in that project as well.
+  const projectId = sessionProjectId(session.session_id);
+  await Promise.all([
+    getSessions(),
+    ...(projectId ? [loadProjectSessions(projectId)] : []),
+  ]);
+}
+
+async function toggleProjectPin(project: Project) {
+  if (!(await setProjectPinned(project.project_id, !project.pinned))) {
+    toast.error(tm("conversation.updateFailed"));
+  }
+}
+
+// The conversation whose right-click menu is open.
+const menuSession = ref<SidebarSession | null>(null);
+const sessionMenuOpen = ref(false);
+const sessionMenuPosition = ref<[number, number]>([0, 0]);
+const sessionMenuItems = computed(() => {
+  const session = menuSession.value;
+  if (!session) return [];
+  const projectId = sessionProjectId(session.session_id);
+  // "move:<project id>" moves into a project; "move:" takes it out.
+  const targets = [
+    ...projects.value
+      .filter((project) => project.project_id !== projectId)
+      .map((project) => ({
+        key: `move:${project.project_id}`,
+        title: project.title,
+      })),
+    ...(projectId ? [{ key: "move:", title: tm("conversation.noProject") }] : []),
+  ];
+  return [
+    { key: "edit", title: tm("conversation.edit"), icon: Pencil },
+    ...(targets.length
+      ? [
+          {
+            key: "move",
+            title: tm("conversation.moveToProject"),
+            icon: FolderInput,
+            children: targets,
+          },
+        ]
+      : []),
+    {
+      key: "pin",
+      title: tm(session.pinned ? "actions.unpin" : "actions.pin"),
+      icon: session.pinned ? PinOff : Pin,
+    },
+    {
+      key: "delete",
+      title: tm("actions.deleteChat"),
+      icon: Trash2,
+      danger: true,
+    },
+  ];
+});
+
+function openSessionMenu(event: MouseEvent, session: SidebarSession) {
+  menuSession.value = session;
+  sessionMenuPosition.value = [event.clientX, event.clientY];
+  sessionMenuOpen.value = true;
+}
+
+async function handleSessionMenu(key: string) {
+  const session = menuSession.value;
+  if (!session) return;
+  if (key === "edit") openSessionEditDialog(session.session_id);
+  if (key === "pin") await toggleSessionPin(session);
+  if (key === "delete") await deleteSidebarSession(session);
+  if (key.startsWith("move:")) {
+    await moveSessionToProject(session.session_id, key.slice(5) || null);
+  }
+}
+
 async function selectProjectSession(sessionId: string) {
   selectedProjectId.value = null;
   await selectSession(sessionId);
-}
-
-async function editProjectSessionTitle(sessionId: string, title: string) {
-  openSessionTitleDialog(sessionId, title, true);
 }
 
 async function deleteProjectSession(
@@ -1662,18 +2080,22 @@ async function saveProject(formData: ProjectFormData, projectId?: string) {
       await updateProject(
         projectId,
         formData.title,
-        formData.emoji,
+        // Projects no longer have an emoji in the UI; a stored one is kept.
+        undefined,
         formData.description,
         formData.workspace_type,
         formData.workspace_path,
+        formData.shared_memory,
       );
     } else {
       await createProject(
         formData.title,
-        formData.emoji,
+        // Projects no longer have an emoji in the UI; a stored one is kept.
+        undefined,
         formData.description,
         formData.workspace_type,
         formData.workspace_path,
+        formData.shared_memory,
       );
     }
     projectDialogOpen.value = false;
@@ -1708,6 +2130,14 @@ async function selectSession(sessionId: string, pushRoute = true) {
   }
   await messagesReady;
   if (currSessionId.value !== sessionId) return;
+  const prefs = readChatSessionPrefs(sessionId);
+  reasoningEffort.value = String(prefs.reasoning_effort || "");
+  permissionMode.value = ["workspace", "workspace_no_ask", "full"].includes(
+    String(prefs.permission_mode),
+  )
+    ? (prefs.permission_mode as ChatPermissionMode)
+    : "ask";
+  fastMode.value = prefs.fast_mode === true;
   const storedSelection = readSessionProviderSelection(sessionId);
   setProviderSelection(
     storedSelection?.providerId || "",
@@ -1768,6 +2198,13 @@ async function sendCurrentMessage(viewText?: string) {
     const messageId = crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`;
     const selection = getSelectedProviderSelection();
     writeSessionProviderSelection(sessionId, selection);
+    writeChatSessionPref(sessionId, "reasoning_effort", reasoningEffort.value);
+    writeChatSessionPref(
+      sessionId,
+      "permission_mode",
+      permissionMode.value === "ask" ? "" : permissionMode.value,
+    );
+    writeChatSessionPref(sessionId, "fast_mode", fastMode.value);
     const { userRecord, botRecord } = createLocalExchange({
       sessionId,
       messageId,
@@ -2052,6 +2489,7 @@ async function createThreadFromSelection() {
 
 function openThreadPanel(thread: ChatThread) {
   chatHeader.SET_WORKSPACE_FILES_OPEN(false);
+  sessionPanelOpen.value = false;
   refsSidebarOpen.value = false;
   activeThread.value = thread;
   threadPanelOpen.value = true;
@@ -2061,6 +2499,7 @@ function openRefsSidebar(refs: unknown) {
   chatHeader.SET_WORKSPACE_FILES_OPEN(false);
   threadPanelOpen.value = false;
   activeThread.value = null;
+  sessionPanelOpen.value = false;
   selectedRefs.value =
     refs && typeof refs === "object" ? (refs as Record<string, unknown>) : null;
   refsSidebarOpen.value = true;
@@ -2120,6 +2559,8 @@ async function deleteThread(thread: ChatThread) {
   deletingThread.value = true;
   try {
     await chatApi.deleteThread(thread.thread_id);
+    // A thread stores its own permission mode.
+    clearChatSessionPrefs(thread.thread_id);
     removeThreadFromMessages(thread.thread_id);
     if (activeThread.value?.thread_id === thread.thread_id) {
       threadPanelOpen.value = false;
@@ -2324,12 +2765,18 @@ async function stopCurrentSession() {
      window toolbar. Keep them flush with the content area's top edge. */
   --chat-panel-top-offset: 0px;
   --chat-session-active-bg: rgba(var(--v-theme-on-surface), 0.05);
+  /* The open conversation or project in the sidebar: a neutral fill
+     in the sidebar's own colors, a step darker than hover. */
+  --chat-session-selected-bg: rgba(var(--v-theme-on-surface), 0.1);
+  --chat-sidebar-divider: rgba(var(--v-theme-on-surface), 0.12);
   --chat-page-bg: #fdfcfc;
   --chat-border: #f2f2f2;
   --chat-muted: rgba(var(--v-theme-on-surface), 0.62);
   --chat-section-label: rgba(var(--v-theme-on-surface), 0.48);
   --chat-content-width: 76%;
   --chat-content-max-width: 760px;
+  /* Containing block for the expanded workbench. */
+  position: relative;
   display: flex;
   height: 100%;
   min-height: 0;
@@ -2352,6 +2799,8 @@ async function stopCurrentSession() {
 
 .chat-ui.is-dark {
   --chat-session-active-bg: rgba(255, 255, 255, 0.08);
+  --chat-session-selected-bg: rgba(255, 255, 255, 0.13);
+  --chat-sidebar-divider: rgba(255, 255, 255, 0.12);
   --chat-page-bg: rgb(var(--v-theme-background));
   --chat-border: rgba(255, 255, 255, 0.1);
   --chat-section-label: rgba(255, 255, 255, 0.5);
@@ -2367,7 +2816,7 @@ async function stopCurrentSession() {
   top: 0 !important;
   height: 100dvh !important;
   background: var(--astrbot-chrome-bg, rgb(var(--v-theme-surface)));
-  border-right: 0;
+  border-right: 1px solid var(--chat-sidebar-divider);
   user-select: none;
 }
 
@@ -2389,7 +2838,6 @@ async function stopCurrentSession() {
 
 .chat-sidebar.collapsed {
   background: var(--astrbot-chrome-bg, rgb(var(--v-theme-surface)));
-  border-right: 0;
 }
 
 /* Starts below the toolbar band, which is the desktop window's drag region. */
@@ -2783,100 +3231,16 @@ async function stopCurrentSession() {
   gap: 2px;
 }
 
-.session-item {
-  width: 100%;
-  min-height: 30px;
-  border: 0;
-  border-radius: var(--astrbot-radius-navigation);
-  background: transparent;
-  color: inherit;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
-  position: relative;
-  box-sizing: border-box;
-  cursor: pointer;
-  text-align: left;
+.pinned-section-header {
+  min-height: 36px;
 }
 
-.session-item:hover {
-  background: var(--chat-session-active-bg);
-}
-
-/* Active session stays clearly highlighted (subtle in light mode otherwise). */
-.session-item.active {
-  background: rgba(var(--v-theme-primary), 0.22);
-}
-
-.session-item.running {
-  padding-right: 27px;
-}
-
-.session-item:hover,
-.session-item:focus-within {
-  padding-right: 56px;
-}
-
-.session-title {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.session-progress {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  flex-shrink: 0;
-  transition:
-    opacity 0.14s ease,
-    visibility 0.14s ease;
-}
-
-.session-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  visibility: hidden;
-}
-
-.session-item:hover .session-actions,
-.session-item:focus-within .session-actions {
-  opacity: 1;
-  pointer-events: auto;
-  visibility: visible;
-}
-
-.session-item:hover .session-progress,
-.session-item:focus-within .session-progress {
-  opacity: 0;
-  visibility: hidden;
-}
-
-.session-action-btn {
-  color: var(--chat-muted);
-}
-
-.session-action-btn:hover {
-  color: rgb(var(--v-theme-on-surface));
-}
-
+/* A thin line sets it apart from the lists that scroll above it; the
+   background stays the sidebar's own. */
 .sidebar-footer {
   margin-top: auto;
-  padding: 10px 16px 14px;
+  padding: 4px 16px;
+  border-top: 1px solid var(--chat-sidebar-divider);
 }
 
 .chat-sidebar.collapsed .sidebar-footer {
@@ -2961,19 +3325,11 @@ async function stopCurrentSession() {
   justify-content: center;
   gap: 28px;
 }
+/* The header's button rules (`.top-header .header-actions .v-btn` and
+   `.workspace-files-trigger--active`) style this teleported button like the
+   session panel button; only keep it clickable inside the drag region. */
 .workbench-launcher {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--astrbot-radius-control);
-  color: rgb(var(--v-theme-on-surface));
-  cursor: pointer;
   -webkit-app-region: no-drag;
-}
-.workbench-launcher:hover {
-  background: rgba(var(--v-theme-on-surface), 0.08);
 }
 
 .messages-panel {
@@ -3183,6 +3539,23 @@ kbd {
 :deep(.list-node) {
   margin-top: 0.5rem;
   margin-bottom: 0.5rem;
+}
+
+/* A small solid right triangle tucked into the corner where the top bar's line
+   meets an open right panel's left line: its right angle sits in the corner,
+   its legs run along both lines. It belongs to the chat column, so it follows
+   the panel's edge while the panel slides in or is resized, and it goes away
+   as soon as the panel starts closing. */
+@media (min-width: 960px) {
+  .chat-main.has-side-panel::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    border-top: 7px solid rgba(var(--v-theme-on-surface), 0.28);
+    border-left: 7px solid transparent;
+    pointer-events: none;
+  }
 }
 
 @media (min-width: 761px) {

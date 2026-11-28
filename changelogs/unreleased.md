@@ -51,10 +51,41 @@
 - 总览统计并入 `/api/v1/stats`，新增 `daily_usage` 与 `system`，移除开发阶段的 `/api/v1/stats/overview`。使用 `sections` 选择 `messages`、`daily_usage`、`process`、`system` 或 `instances`；省略时返回全部数据。旧接口 `/api/stat/get` 同样支持。
 - Consolidate overview metrics into `/api/v1/stats`, adding `daily_usage` and `system` and removing the development-only `/api/v1/stats/overview`. Use `sections` to select `messages`, `daily_usage`, `process`, `system`, or `instances`; omit it for the full response. Legacy `/api/stat/get` also supports this parameter.
 
+### ChatUI file changes and undo / ChatUI 文件改动与撤销
+
+- 本地运行环境下，写入和编辑文件工具的卡片显示改动预览（路径、增删行数、改动的那一段），并可撤销这一次改动；只有对话所属的用户、且文件仍是改动刚完成时的状态才能撤销，符号链接和被替换的文件会被拒绝，恢复采用原子替换。新增接口 `POST /api/v1/chat/file-changes/{change_id}/undo`（拒绝时返回 409）。删除对话或分支追问时清除其撤销记录。
+- In the local computer runtime, file write and edit tool cards show a preview of the change (path, lines added and removed, the changed region) and can undo that change. Only the owner of the conversation can undo, and only while the file is unchanged since; symbolic links and replaced files are refused, and the file is restored with an atomic replace. Adds `POST /api/v1/chat/file-changes/{change_id}/undo` (409 when refused). Deleting a conversation or thread removes its undo records.
+
 ### Plugin AI documentation / 插件 AI 文档
 
 - 调用 AI → AI：按模型、Agent、工具、会话与对话、其他拆分文档。多 Agent 编排归入构建自定义 Agent 的示例，人格管理归入其他；原 AI 地址保留为概览入口。
 - Call AI → AI: Split the guide into Models, Agents, Tools, Sessions and Conversations, and Other APIs. Place multi-agent orchestration under custom Agent construction and persona management under Other APIs. Keep the original AI URL as an overview.
+
+### ChatUI polish / ChatUI 小改进
+
+- ChatUI 报错卡片新增四种：API 密钥被拒、找不到模型、模型需要改用 OpenAI Responses 提供商类型才能调用工具（三者都带「配置模型」按钮），以及频率限制或额度用尽。依赖模型请求失败时的稳定错误代码。
+- ChatUI error cards add four cases: a rejected API key, a model that is not found, a model that needs the OpenAI Responses provider type for tool calls (each with a **Configure models** button), and a rate limit or quota. They rely on the stable error codes of failed model requests.
+- 模型选择器新增按对话的快速模式开关（输出更快、价格更高）：官方 OpenAI、xAI、OpenRouter 接口发送 `service_tier: "priority"`，官方 Anthropic 接口上的 Claude Opus 5.5、Fable 5.2、Mythos 5.2 发送 `speed: "fast"`。是否支持由后端判断，提供商列表中支持的条目带 `supports_fast_mode: true`；聊天请求新增 `fast_mode`，`ProviderRequest.fast_mode` 可供插件读写。
+- Add a per-conversation fast mode switch to the model selector (faster output at a higher price): `service_tier: "priority"` on the official OpenAI, xAI and OpenRouter APIs, and `speed: "fast"` for Claude Opus 5.5, Fable 5.2 and Mythos 5.2 on the official Anthropic API. The backend decides support; supported entries in the provider list carry `supports_fast_mode: true`. Chat requests accept `fast_mode`, and `ProviderRequest.fast_mode` is available to plugins.
+- 自己发送的消息也有复制按钮；消息下方的按钮悬停时显示名称和说明。
+- Your own messages get a copy button, and the buttons under a message show a name and description on hover.
+- 回复进行中时，头像中的 AstrBot 标志播放动画（小星环绕、金蓝交替）；静止时仍是原来的标志，系统开启减少动态效果时不播放。
+- While a reply is in progress the AstrBot mark in its avatar is animated (the small star orbits while gold and blue take turns); at rest it is the plain mark, and it stays still when the system asks for reduced motion.
+- 桌面端 ChatUI 去掉顶栏右上角的「选项」菜单：语言和主题本来就在左下角「设置 → 通用」里，「检查更新」「修改账户」「退出登录」也移到那里，有新版本时「设置」按钮上显示提示圆点。其他页面和手机端的顶栏菜单不变。
+- Desktop ChatUI drops the **Options** menu in the upper-right corner: language and theme were already under **Settings → General** (bottom left), and **Check for updates**, **Change account** and **Log out** move there too; the **Settings** button shows a dot when an update is available. Other pages and phones keep the header menu.
+- 桌面端 ChatUI 的右侧面板（会话、工作台、项目文件、讨论串、引用）改为在顶栏下方打开，贴住右侧和底部、左上角圆角，顶栏图标不再随面板开关变化：工作台的标签栏和按钮移进卡片，原来的收起按钮改为 X；面板打开时对应的顶栏按钮保持高亮，再点一次关闭（原来会话按钮的高亮不显示）。工作台展开时只占满聊天区域，左侧栏、顶栏和窗口按钮仍可使用。面板之间切换时旧面板立即让位，不再两个叠在一起；打开项目文件会关掉会话面板（原来两者会同时打开、两个图标同时高亮）。顶栏右侧按钮顺序改为机器人、项目文件、会话、工作台，工作台按钮与会话按钮使用同一套图标和高亮。手机端不变。没有插件提供可选视图时，工作台不显示「＋」（视图列表加载失败时仍显示，以便重试）。
+- Desktop ChatUI opens its right panels (Session, workbench, project files, thread, references) below the top bar, flush with the right and bottom edges with a rounded top-left corner, and the top bar icons no longer change when a panel opens: the workbench tabs and buttons move into its card, and its hide button becomes an X. The button of an open panel stays highlighted and closes it when selected again (the Session button's highlight did not show before). An expanded workbench fills only the chat area, so the left sidebar, the top bar and the window buttons stay usable. Switching panels drops the old one at once instead of showing both; opening project files closes the Session panel (both used to stay open with both icons lit). The top bar buttons on the right now read Bot, project files, Session, workbench, and the workbench button uses the same icon set and highlight as the Session button. Phones are unchanged. The workbench hides **+** while no plugin offers a view (it stays if the view list fails to load, so you can retry).
+
+### Tool approval and permission modes / 工具审批与权限档位
+
+- 新增「需要审批的工具」（`agent.config.misc.tool_approval.tools`）和审批超时：名单内的工具执行前需要发起人批准。ChatUI 在输入框上方显示审批卡片，结果收进这轮回复的运行详情；其他平台发送确认码，支持按钮的平台附带按钮。只有发起人的回复有效，后台唤醒不会被当作答复。
+- Add **Tools requiring approval** (`agent.config.misc.tool_approval.tools`) and an approval timeout. Listed tools wait for the requester's approval: ChatUI shows an approval card above the input box and keeps the outcome in the reply's run details; other platforms get a reply code, plus buttons where supported. Only the requester's reply counts, and background wakeups never answer an approval.
+- 批准创建或修改定时任务（`future_task`）时，同时批准任务到点运行时用到的名单内工具；未经批准的任务向创建者请求批准。
+- Approving the creation or edit of a scheduled task (`future_task`) also approves the listed tools it uses on schedule. Tasks created without approval ask their creator.
+- ChatUI 新增按对话的权限档位（工作区 / 请求批准 / 完全访问），位于输入框加号旁边。档位只会收窄角色的本地权限策略；「完全访问」不会传给定时任务。审批卡片上的「本对话不再询问」不会放宽访问：在「请求批准」下切到「完全访问」，在「工作区」下保持工作区并显示「工作区 · 不再询问」。新增 `permission_mode` 请求字段（含 `workspace_no_ask`）和 `PUT /api/v1/chat/sessions/{session_id}/permission-mode`（只能修改自己的 WebChat 会话）。
+- Add per-conversation permission modes in ChatUI (Workspace / Ask for approval / Full access) next to **+** in the input box. Modes only narrow the role's local permission policy, and Full access never passes to scheduled tasks. **Don't ask again in this conversation** on an approval card never widens access: from Ask for approval it switches to Full access, and from Workspace it stays in the workspace, shown as **Workspace · not asking**. Chat requests accept `permission_mode` (including `workspace_no_ask`), and `PUT /api/v1/chat/sessions/{session_id}/permission-mode` changes it for the caller's own WebChat sessions.
+- `ActionRow` 新增可选字段 `single_use`、`title`、`detail`、`tool_call_id`，目前只有 WebChat 使用。
+- `ActionRow` gains optional `single_use`, `title`, `detail`, and `tool_call_id` fields, used by WebChat only for now.
 
 ### Plugin view documentation / 插件视图文档
 
@@ -82,3 +113,61 @@
 
 - 已安装插件列表：检测到有新版本的插件自动排在列表最前面，其余插件保持原有顺序；用户置顶的插件仍按置顶顺序排在更新分组之后。
 - Installed plugins: entries with an available update are listed first, followed by user-pinned plugins in their pinned order and the remaining plugins in their original order.
+
+### ChatUI thinking level / ChatUI 思考程度
+
+- 模型选择器顶部新增按对话的思考程度（低 / 中 / 高），随发送、重新生成、WebSocket 和分支追问一起发送，按提供商类型映射到 OpenAI `reasoning_effort`、Responses `reasoning.effort`、Anthropic 自适应思考或思考预算、Gemini 思考等级或预算；只作用于主提供商，不改动提供商配置。新增 `ProviderRequest.reasoning_effort`，插件可读取或修改。
+- Add a per-conversation thinking level (low / medium / high) at the top of the ChatUI model selector. It is sent with messages, regenerations, WebSocket requests, and thread messages, and is mapped per provider type to OpenAI `reasoning_effort`, Responses `reasoning.effort`, Anthropic adaptive thinking or a thinking budget, and a Gemini thinking level or budget. It applies to the primary provider only and leaves provider configuration unchanged. `ProviderRequest.reasoning_effort` is new and available to plugins.
+- 聊天请求新增按对话选项 `reasoning_effort`（`POST /api/v1/chat`、重新生成、分支追问消息及 WebSocket `send`），非法值会被忽略。
+- Chat requests accept the per-conversation option `reasoning_effort` (`POST /api/v1/chat`, regenerate, thread messages, and WebSocket `send`); invalid values are ignored.
+
+### ChatUI session panel / ChatUI 会话面板
+
+- ChatUI 新增 **会话** 侧边面板（点击顶栏右侧的 **会话** 按钮打开，点击子代理标签也可打开；它和工作台共用右侧区域，同一时间只显示一个）：当前对话的模型、配置文件、人格、上下文分项、累计用量和缓存命中、压缩次数、改动过的文件和子代理。
+- Add a **Session** side panel to ChatUI (open it with the **Session** button at the right of the top bar, or by selecting a sub-agent chip; it and the workbench share the right side, one at a time): the conversation's model, config profile, persona, context breakdown, total usage and cache hits, compaction count, changed files, and sub-agents.
+- 会话面板可为当前对话设置更早的自动压缩阈值（窗口的 50%/40%/30%，不低于 8192 token 和窗口的 20% 中较大者，与其他按对话选项一起保存，随请求以 `compact_threshold` 发送），并可 **压缩会话** 立即总结较早上下文；回复进行中会被拒绝。
+- The Session panel sets an earlier auto-compact threshold for the current conversation (50%/40%/30% of the window, never below the larger of 8192 tokens and 20% of the window, stored with the other per-conversation options and sent as `compact_threshold`) and can **Compact conversation** right away; it is refused while a reply runs.
+- 会话面板列出本对话的子代理，显示当前动作、运行时间和累计用量，并可停止；派出子代理的回复下方为每个子代理显示小标签。工具卡片标题写出运行的命令或改动的文件，运行详情中思考块的标题分别统计命令、文件和子代理。
+- The Session panel lists the conversation's sub-agents with their current activity, run time, and total usage, and can stop them; replies that started sub-agents show one chip per sub-agent. Tool cards name the command run or the file changed, and thinking block titles in the run details count commands, files, and sub-agents separately.
+- 子代理以 AstrBot 星标显示，每个子代理一种颜色，标签和会话面板一致。子代理结果返回后模型的回复显示在派出它们的回复气泡中（只保留一组操作按钮，重新生成从原来那一轮开始），不再单独成为一个气泡；该回复保存时带上 `subagent_results`。
+- Sub-agents are marked with the AstrBot star, one color per sub-agent, matching in the chips and the Session panel. The model's reply to returned sub-agent results is shown in the bubble of the reply that started them (one set of actions; regenerate reruns the original turn) instead of a bubble of its own; that reply is saved with `subagent_results`.
+- 子代理的模型：通用子代理（以及没有指定模型的专用 Agent）改用派出它的这次请求所用的模型（如 ChatUI 为这条消息选择的模型），不再总是会话默认模型；子代理目录写明每个专用 Agent 的模型并列出可用聊天模型；用户点名的模型没有对应的专用 Agent 时，`spawn_agent` 可传入 `provider_id`，自动新建一个使用该模型的专用 Agent 并在会话所用的配置文件中勾选（同时派出多个只建一个，之后复用；只允许已启用的聊天模型）。此项改动适用于所有平台。
+- Sub-agent models: a generic sub-agent (and a specialized agent without a model) now uses the model of the request that started it (such as the model chosen in ChatUI for that message) instead of always the session default; the sub-agent catalog states each specialized agent's model and lists the available chat models; when no specialized agent uses a model the user names, `spawn_agent` takes its `provider_id` and creates a specialized agent on that model, selected in the conversation's profile (one per model even when several spawn at once, reused afterwards; enabled chat models only). This applies to all platforms.
+- ChatUI **设置 → 子代理**：修改当前对话所用配置文件的子代理设置；**单独建一份** 为 ChatUI 创建专用配置文件。
+- ChatUI **Settings → Subagents**: edit the sub-agent settings of the conversation's config profile; **Create ChatUI profile** gives ChatUI its own profile.
+- 新增接口 `GET /api/v1/chat/sessions/{session_id}/subagents`、`POST .../subagents/{agent_id}/cancel`、`POST .../compact`、`GET .../settings`、`PUT .../persona`，只允许会话本人访问。每轮的 `agent_stats` 新增 `context_breakdown` 和 `compactions`。
+- Add `GET /api/v1/chat/sessions/{session_id}/subagents`, `POST .../subagents/{agent_id}/cancel`, `POST .../compact`, `GET .../settings`, and `PUT .../persona`, limited to the session's owner. Each turn's `agent_stats` gains `context_breakdown` and `compactions`.
+
+### ChatUI conversation workspace and projects / ChatUI 对话工作区与项目
+
+- 编辑会话名称 → 编辑对话：在侧边栏的对话上点右键选择「编辑对话」（原来是铅笔按钮），除名称外还可以选择所属项目、填写该对话自己的工作区路径（本地绝对路径，或 `data/workspaces` 下的子目录；留空则沿用项目工作区或默认目录）。对话自己的路径优先于项目的工作区设置，保存在服务器上；API 密钥创建的对话不能设置。
+- Edit Session Name → Edit conversation: right-click a sidebar conversation and choose **Edit conversation** (formerly the pencil button), which also selects the conversation's project and sets its own workspace path (an absolute local path, or a subfolder of `data/workspaces`; empty keeps the project's or the default workspace). The conversation's path takes priority over the project's workspace setting and is stored on the server. Conversations created with an API key cannot set it.
+- 对话可以拖到侧边栏的项目上移入该项目，项目内的对话可以拖到另一个项目，或拖回「最近会话」列表移出项目。
+- Drag a conversation onto a project in the sidebar to move it there; a conversation inside a project can be dragged to another project, or back to the **Recent conversations** list to leave its project.
+- `PATCH /api/v1/chat/sessions/{session_id}` 新增 `workspace_path`（空字符串表示清除）；会话列表、会话详情和项目会话列表返回 `workspace_path`。`platform_sessions` 表新增 `workspace_path` 列，启动时自动添加。工作区文件面板在对话有自己的路径时显示该目录。
+- `PATCH /api/v1/chat/sessions/{session_id}` accepts `workspace_path` (an empty string clears it); session lists, session details and project session lists return `workspace_path`. The `platform_sessions` table gains a `workspace_path` column, added automatically on startup. The workspace files panel shows the conversation's own folder when it has one.
+- 项目对话框新增开关「项目内对话共享记忆」（默认关闭）：打开后，项目里每个对话的系统提示词都会带上项目目录里的 `MEMORY.md`（最多 8000 个字符），并提示 Agent 用文件工具把值得长期记住的内容写进去。`chatui_projects` 表新增 `shared_memory` 列，启动时自动添加；项目接口接收 `shared_memory`，并返回 `shared_memory` 和 `memory_path`。
+- The project dialog has a new switch, **Share memory between conversations** (off by default): when on, the system prompt of every conversation in the project includes `MEMORY.md` from the project folder (up to 8000 characters) and asks the Agent to record what is worth keeping with its file tools. The `chatui_projects` table gains a `shared_memory` column, added automatically on startup; the project API accepts `shared_memory` and returns `shared_memory` and `memory_path`.
+- 侧边栏的对话和项目有了右键菜单：对话可以编辑、移动到项目、置顶、删除；项目可以编辑、置顶、删除。悬停按钮由「铅笔、删除」改为「置顶、删除」，编辑入口改为右键菜单（对话还可以双击顶栏标题）。
+- Conversations and projects in the sidebar have a right-click menu: edit, move to project, pin and delete for a conversation; edit, pin and delete for a project. The hover buttons changed from pencil and delete to pin and delete; editing moved to the right-click menu (for a conversation, also a double-click on the header title).
+- 置顶：置顶的对话显示在侧边栏顶部的「置顶」分组，项目内置顶的对话和置顶的项目排在各自列表最前面。置顶保存在服务器上（`platform_sessions.pinned`、`chatui_projects.pinned`，启动时自动添加），`PATCH /api/v1/chat/sessions/{session_id}` 和项目接口接收并返回 `pinned`。
+- Pinning: pinned conversations are listed in a **Pinned** group at the top of the sidebar; pinned conversations inside a project and pinned projects come first in their lists. Pins are stored on the server (`platform_sessions.pinned` and `chatui_projects.pinned`, added automatically on startup); `PATCH /api/v1/chat/sessions/{session_id}` and the project API accept and return `pinned`.
+- 侧边栏里项目内的对话与普通对话使用同一种行样式；项目的删除按钮提示由「删除此对话」改为「删除项目」。
+- Conversations inside a project now use the same row style as other sidebar conversations; the tooltip of a project's delete button changed from "Delete this conversation" to "Delete project".
+- 侧边栏分组调整：「对话」分组改名为「最近会话」（只列不在任何项目里的对话）；分组标题加粗；项目行只显示项目名，不再显示文件夹图标或表情；项目内的对话缩进并用小一号的字。
+- Sidebar grouping: the **Conversations** group is renamed **Recent conversations** (it lists the conversations that are in no project); group titles are bold; a project row shows only the project name, without the folder icon or emoji; and conversations inside a project are indented in smaller text.
+- ChatUI 侧边栏顶部新增「聊天对话 / 机器人会话」两个标签。「机器人会话」列出机器人在其他平台上的私聊和群聊，点开后只读显示该会话的模型上下文（不是完整聊天记录），不能发送消息。原来的侧边栏内容在「聊天对话」下。
+- The ChatUI sidebar has two new tabs at the top, **Chats** and **Bot sessions**. **Bot sessions** lists the bot's private and group chats on other platforms; opening one shows that session's model context read-only (not the full chat log), and nothing can be sent from there. The previous sidebar content is under **Chats**.
+- 项目不再有表情：新建和编辑项目的对话框去掉了选择表情的按钮，项目页标题也不再显示表情或文件夹图标。已保存的表情不会被改动，接口仍然接收和返回 `emoji`。
+- Projects no longer have an emoji: the dialog for creating or editing a project lost its emoji button, and the project page title no longer shows an emoji or the folder icon. A stored emoji is left unchanged, and the API still accepts and returns `emoji`.
+- 项目里的对话置顶后也显示在侧边栏顶部的「置顶」分组（名称后带项目名），同时在项目内排到最前。会话列表接口因此会返回已置顶的项目内对话，并带 `project_id`、`project_title`。
+- A pinned conversation inside a project is now also listed in the **Pinned** group at the top of the sidebar, followed by its project name, and still comes first in its project. The session list API therefore returns pinned conversations of projects, with `project_id` and `project_title`.
+- 侧边栏的「聊天对话 / 机器人会话」切换由胶囊形改为下划线式的文字标签；左下角「设置」所在的区域加了分隔线和略深的底色，与上方滚动的列表区分开。
+- The **Chats / Bot sessions** switch in the sidebar changed from a pill to underlined text tabs; the area holding **Settings** at the bottom left has a divider and a slightly darker background to set it apart from the scrolling lists above.
+- 侧边栏改为同一套中性配色：当前打开的对话、项目和机器人会话用比悬停稍深的灰色底，不再用主题色；左下角「设置」区域只保留一条细分隔线，底色与侧边栏相同；标签下划线改用文字颜色。
+- The sidebar uses one set of neutral colors: the open conversation, project or bot session has a grey fill a step darker than hover instead of the theme color; the **Settings** area at the bottom left keeps only a thin divider on the sidebar's own background; the tab underline uses the text color.
+- 侧边栏再调整：「聊天对话」（原「我的对话」）和「机器人会话」改为带图标的按钮行，与「模型配置」「创建对话」放在一起，顺序为模型配置、机器人会话、聊天对话、创建对话；侧边栏右侧加一条分隔线；「设置」区域变矮；分组标题改回浅灰、不加粗。
+- More sidebar changes: **Chats** (formerly **My chats**) and **Bot sessions** become icon rows next to **Model Configuration** and **New Chat**, in the order Model Configuration, Bot sessions, Chats, New Chat; the sidebar has a divider on its right edge; the **Settings** area is shorter; group titles are light grey and not bold again.
+- 机器人会话只读查看：打开时停在最新消息；记录很长时先显示最近 200 条，可点「显示更早的 N 条」继续加载（1000 多条的上下文一次渲染要 1 秒以上）。机器人不知道名字的会话显示会话号，不再显示整串会话标识或「None」。
+- Read-only bot sessions: a session opens at its latest message; a long record shows the latest 200 messages first, with **Show N earlier messages** to load more (rendering a context of over a thousand messages at once took more than a second). A session the bot knows no name for is shown by its session number instead of the whole session identifier or "None".
+

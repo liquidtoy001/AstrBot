@@ -1,10 +1,32 @@
+from collections.abc import Callable
 from typing import Any
+
+from astrbot.core.astr_agent_runtime.permission_mode import PERMISSION_MODES
+from astrbot.core.provider.entities import REASONING_EFFORTS
 
 WEBCHAT_REQUEST_FLAG_DEFAULTS = {
     "enable_inline_genui": True,
     "enable_default_system_prompt": True,
     "enable_streaming": True,
     "enable_reasoning": True,
+}
+
+# Per-conversation ChatUI options: the dashboard stores them per conversation
+# and sends them with every request (send, regenerate, thread, WebSocket). The
+# WebChat adapter puts each one on the event as an extra of the same name.
+# To add an option, add its validator here and its field to ``ChatOptions`` in
+# ``astrbot/dashboard/schemas.py`` (and the OpenAPI spec).
+WEBCHAT_CHAT_OPTIONS: dict[str, Callable[[Any], bool]] = {
+    # Thinking level, mapped to each provider's own setting.
+    "reasoning_effort": lambda value: value in REASONING_EFFORTS,
+    # Permission mode; see astrbot/core/astr_agent_runtime/permission_mode.py.
+    "permission_mode": lambda value: value in PERMISSION_MODES,
+    # Fast mode (faster output at a higher price) where the provider offers it.
+    "fast_mode": lambda value: value is True,
+    # Earlier auto-compaction point in tokens; the runtime applies a floor.
+    "compact_threshold": lambda value: (
+        isinstance(value, int) and not isinstance(value, bool) and value > 0
+    ),
 }
 
 
@@ -29,3 +51,19 @@ def resolve_webchat_request_flags(payload: dict[str, Any]) -> dict[str, bool]:
             value = payload.get(key)
         resolved[key] = value if isinstance(value, bool) else default
     return resolved
+
+
+def resolve_webchat_chat_options(payload: dict[str, Any]) -> dict[str, Any]:
+    """Resolve the per-conversation ChatUI options carried by a request.
+
+    Args:
+        payload: Incoming WebChat request or queue payload.
+
+    Returns:
+        Every supported option; missing or invalid values are None, so the
+        configured behavior applies.
+    """
+    return {
+        key: value if is_valid(value := payload.get(key)) else None
+        for key, is_valid in WEBCHAT_CHAT_OPTIONS.items()
+    }

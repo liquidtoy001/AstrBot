@@ -8,6 +8,8 @@
     "light": "Light",
     "dark": "Dark",
     "system": "System",
+    "checkUpdate": "Check for updates",
+    "account": "Account",
     "streaming": "Streaming output",
     "streamingHint": "Show responses as they are generated. Applies only to ChatUI.",
     "reasoning": "Show reasoning",
@@ -83,6 +85,8 @@
     "share": "Share",
     "newChat": "New Chat",
     "deleteChat": "Delete this conversation",
+    "pin": "Pin",
+    "unpin": "Unpin",
     "editTitle": "Edit Title",
     "fullscreen": "Fullscreen Mode",
     "exitFullscreen": "Exit Fullscreen",
@@ -99,7 +103,8 @@
     "interrupted": "Interrupted, result unknown",
     "interruptedDetail": "Execution was interrupted (stopped, timed out or failed) before a result arrived. The action may have taken effect; check before retrying.",
     "done": "Done",
-    "running": "Running"
+    "running": "Running",
+    "awaitingApproval": "Waiting for approval"
   },
   "thread": {
     "title": "Thread",
@@ -113,7 +118,7 @@
   "conversation": {
     "loading": "Loading conversations",
     "loadFailed": "Could not load conversations",
-    "title": "Conversations",
+    "title": "Recent conversations",
     "newConversation": "New Conversation",
     "noHistory": "No conversation history",
     "systemStatus": "System Status",
@@ -124,7 +129,18 @@
     "displayName": "Session Name",
     "displayNameUpdated": "Session name updated",
     "displayNameUpdateFailed": "Failed to update session name",
-    "confirmDelete": "Are you sure you want to delete \"{name}\"? This action cannot be undone."
+    "confirmDelete": "Are you sure you want to delete \"{name}\"? This action cannot be undone.",
+    "edit": "Edit conversation",
+    "project": "Project",
+    "noProject": "No project",
+    "pinned": "Pinned",
+    "moveToProject": "Move to project",
+    "workspacePath": "Workspace path",
+    "workspacePathHint": "Leave empty to use the project's workspace or the default folder. Enter an absolute local folder path, or the name of a subfolder of the AstrBot workspaces directory.",
+    "updateFailed": "Failed to save the conversation settings",
+    "moveFailed": "Failed to move the conversation",
+    "movedToProject": "Moved to project \"{title}\"",
+    "movedOutOfProject": "Removed from the project"
   },
   "modes": {
     "darkMode": "Switch to Dark Mode",
@@ -168,7 +184,11 @@
     "thinkSummary": "Thought {count} times",
     "toolSummary": "used {count} tools",
     "think": "Thinking",
-    "toolUsed": "Using Tool"
+    "toolUsed": "Using Tool",
+    "commandSummary": "ran {count} commands",
+    "fileSummary": "edited {count} files",
+    "subagentSummary": "started {count} sub-agents",
+    "otherToolSummary": "{count} other tool calls"
   },
   "history": {
     "edit": "Edit message",
@@ -193,6 +213,11 @@
     "emoji": "Icon (Emoji)",
     "description": "Description (Optional)",
     "moreSettings": "More settings",
+    "delete": "Delete project",
+    "sharedMemory": {
+      "label": "Share memory between conversations",
+      "hint": "When on, every conversation in the project reads MEMORY.md in the project folder, and the Agent can write things worth remembering into it. You can also edit the file yourself."
+    },
     "workspace": {
       "type": "Workspace",
       "session": "Per-session workspace",
@@ -205,6 +230,23 @@
     "noSessions": "No conversations in this project",
     "noProjects": "No projects",
     "confirmDelete": "Are you sure you want to delete project \"{title}\"? Conversations in this project will not be deleted."
+  },
+  "botSessions": {
+    "tabs": {
+      "chats": "Chats",
+      "bots": "Bot sessions"
+    },
+    "private": "Private chats",
+    "group": "Group chats",
+    "other": "Other",
+    "loading": "Loading bot sessions",
+    "loadFailed": "Failed to load bot sessions",
+    "empty": "The bot has not chatted on other platforms yet",
+    "readOnly": "Read-only. This is the context the model sees in this session, not the full chat log; you cannot send messages from here.",
+    "conversation": "Conversation (most recently active first)",
+    "noConversation": "This session has no conversation yet",
+    "historyFailed": "Failed to load the conversation",
+    "showEarlier": "Show {count} earlier messages"
   },
   "workspaceFiles": {
     "title": "Workspace Files",
@@ -239,6 +281,126 @@
   },
   "tokenUsage": {
     "tooltip": "{used} / {limit} tokens ({percent}%)"
+  },
+  "agentSettings": {
+    "title": "Subagents",
+    "hint": "Sub-agent settings of the config profile this conversation uses; bot platforms on the same profile use them too.",
+    "hintOwn": "Sub-agent settings of the ChatUI-only config profile; they do not affect bot platforms.",
+    "profile": "Config profile: {name}",
+    "ownTitle": "Separate from bot platforms",
+    "ownHint": "Copy the current config into a \"ChatUI\" profile and route all ChatUI conversations to it (except ones with an explicitly chosen profile), so changes here no longer affect bots.",
+    "ownAction": "Create ChatUI profile",
+    "ownDone": "ChatUI now has its own profile",
+    "save": "Save",
+    "saved": "Saved",
+    "failed": "Save failed: {error}",
+    "loadFailed": "Failed to load: {error}",
+    "needs2fa": "This change needs two-factor verification; save it on the full config page",
+    "subagentPage": "Manage specialized agents",
+    "open": "Open full config page"
+  },
+  "toolSummary": {
+    "run": "Ran",
+    "runPython": "Ran Python",
+    "edit": "Edited",
+    "read": "Read",
+    "search": "Searched",
+    "spawn": "Started sub-agent",
+    "message": "Messaged sub-agent",
+    "wait": "Waited for sub-agents",
+    "list": "Listed sub-agents",
+    "result": "Read sub-agent result",
+    "cancel": "Stopped a sub-agent"
+  },
+  "sessionPanel": {
+    "toggle": "Session panel",
+    "title": "Session",
+    "session": {
+      "title": "This conversation",
+      "model": "Model",
+      "config": "Config profile",
+      "persona": "Persona",
+      "defaultPersona": "Default ({name})",
+      "noPersona": "No persona",
+      "newChat": "Send the first message to switch the persona of this conversation.",
+      "saveFailed": "Save failed: {error}"
+    },
+    "context": {
+      "title": "Context",
+      "used": "Used {percent}",
+      "usedNoLimit": "Used (limit unknown)",
+      "untilCompact": "{tokens} left until auto-compact",
+      "compactNow": "Compact conversation",
+      "compacted": "Compacted: about {before} → {after}; usage updates after the next reply.",
+      "compactFailed": "Compaction not done: {error}",
+      "totalUsage": "This conversation: input {input} ({hit}% cache hits) · output {output}",
+      "compactions": "Context compressed or truncated {count} times in this conversation",
+      "immediate": "compacts now",
+      "auto": "Auto (~{tokens})",
+      "threshold": "Auto-compact threshold",
+      "nearCompaction": "Above the auto-compact threshold; may compress before the next request.",
+      "free": "Free space",
+      "noData": "No provider-reported usage yet. Send a message to see it.",
+      "note": "Used is the provider-reported input of the latest request; parts are character-based estimates scaled to it.",
+      "toolsCount": "Tool definitions · {count}",
+      "parts": {
+        "system": "System prompt",
+        "tools": "Tool definitions",
+        "messages": "Messages",
+        "tool_results": "Tool results",
+        "reasoning": "Reasoning"
+      }
+    },
+    "changes": {
+      "title": "File changes"
+    },
+    "subagents": {
+      "title": "Sub-agents",
+      "activity": {
+        "queued": "queued",
+        "thinking": "thinking",
+        "code": "running code",
+        "command": "running a command",
+        "edit": "editing files",
+        "view": "reading files",
+        "computer": "using the computer",
+        "search": "searching",
+        "tool": "using a tool",
+        "done": "done",
+        "stopped": "stopped",
+        "failed": "not finished"
+      },
+      "thinkingLevels": {
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      },
+      "empty": "No sub-agents in this conversation yet. Ask the model to delegate a task to create one.",
+      "disabled": "Sub-agents are off. Turn them on in Config → AI → Capabilities → Subagents.",
+      "states": {
+        "pending": "Queued",
+        "running": "Running",
+        "completed": "Completed",
+        "failed": "Failed",
+        "cancelled": "Stopped",
+        "timed_out": "Timed out",
+        "interrupted": "Interrupted"
+      },
+      "steps": "{count} steps",
+      "usage": "Total usage: input {input} (cached {cached}) · output {output}",
+      "usagePartial": "some requests unreported, actual usage is higher",
+      "usageUnknown": "Usage not reported",
+      "more": "{count} more sub-agents",
+      "less": "Show less",
+      "persona": "persona {name}",
+      "context": "context {tokens}",
+      "task": "Task: ",
+      "result": "Result: ",
+      "tools": "Tools: ",
+      "cancel": "Stop",
+      "cancelConfirm": "Stop sub-agent \"{name}\"? Queued instructions are cancelled too; the model can still send it new ones later.",
+      "note": "Usage is the provider-reported total; context is the sub-agent's latest request."
+    }
   },
   "refs": {
     "title": "References",
@@ -288,15 +450,13 @@
     "empty": "No workbench views are registered. Enable a plugin that provides one.",
     "loadError": "Could not load workbench views.",
     "retry": "Retry",
-
     "title": "Workbench",
     "openView": "Open in workbench",
     "hide": "Hide workbench",
     "expand": "Expand workbench",
     "restore": "Restore panel size",
     "resize": "Resize workbench",
-    "closeTab": "Close {title}",
-    "resize": "Resize workbench"
+    "closeTab": "Close {title}"
   },
   "executionError": {
     "noModel": {
@@ -319,7 +479,100 @@
       "title": "This reply could not be completed",
       "description": "Try again later or open the details to learn more."
     },
+    "apiKey": {
+      "title": "The API key was rejected",
+      "description": "Check the provider's API key and its permissions, then try again."
+    },
+    "rateLimit": {
+      "title": "Rate limit or quota reached",
+      "description": "Wait a moment and try again, or check the plan and quota of this provider."
+    },
+    "responsesApi": {
+      "title": "This model needs the Responses API for tools",
+      "description": "Use the OpenAI Responses provider type for this model, or turn off tool calls for it."
+    },
+    "modelNotFound": {
+      "title": "This model was not found",
+      "description": "Check the model name in the provider configuration or select another model."
+    },
     "configureModels": "Configure models",
     "details": "View details"
+  },
+  "actionCard": {
+    "approved": "Allowed",
+    "rejected": "Not approved",
+    "showDetails": "Show details",
+    "hideDetails": "Hide details",
+    "chosen": "Chosen: {label}",
+    "expired": "Expired"
+  },
+  "permissionMode": {
+    "title": "Permissions",
+    "workspace": {
+      "label": "Workspace",
+      "description": "Read and write only this conversation's workspace; shell and Python run sandboxed, without asking"
+    },
+    "workspace_no_ask": {
+      "label": "Workspace · not asking",
+      "description": "Still only this conversation's workspace; this conversation no longer asks. Choose Workspace again to ask again"
+    },
+    "ask": {
+      "label": "Ask for approval",
+      "description": "Configured access; listed tools ask every time"
+    },
+    "full": {
+      "label": "Full access",
+      "description": "Configured access; no tool asks for approval"
+    },
+    "saveFailed": "Could not apply the permission mode: {error}"
+  },
+  "fileChange": {
+    "changes": "Changes",
+    "line": "line {line}",
+    "truncated": "… (large change, preview truncated)",
+    "undo": "Undo this change",
+    "undoCreate": "Undo (delete created file)",
+    "confirm": "Restore this file to its content before this change?",
+    "confirmCreate": "Delete this file created by this call?",
+    "done": "Undone",
+    "reasons": {
+      "none": "No preview",
+      "too_large": "File too large (over 512 KB): no preview, no undo",
+      "binary": "Not UTF-8 text: no preview, no undo",
+      "unreadable": "Not a regular file that can be read safely (for example a link): no preview, no undo"
+    }
+  },
+  "reasoningEffort": {
+    "title": "Thinking",
+    "hint": "This conversation",
+    "unsupported": "This provider type has no per-conversation control; its own setting applies",
+    "levels": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    }
+  },
+  "messageActions": {
+    "edit": {
+      "title": "Edit",
+      "description": "Once saved, this is sent as your latest message and the chat continues from here."
+    },
+    "retry": {
+      "title": "Regenerate",
+      "description": "Regenerate this reply, optionally with another model."
+    },
+    "copy": {
+      "title": "Copy",
+      "description": "Copy the text of this message."
+    },
+    "stats": {
+      "title": "Details",
+      "description": "Token usage and timing of this reply."
+    }
+  },
+  "fastMode": {
+    "title": "Fast mode",
+    "hint": "Faster output at a higher price; this conversation only",
+    "chip": "Fast"
   }
 }

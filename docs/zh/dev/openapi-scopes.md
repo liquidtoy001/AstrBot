@@ -147,6 +147,7 @@ outline: deep
 | --- | --- | --- |
 | `POST` | `/api/v1/chat` | `chat:admin` |
 | `GET` | `/api/v1/chat/configs` | — |
+| `POST` | `/api/v1/chat/file-changes/{change_id}/undo` | — |
 | `GET` | `/api/v1/chat/projects` | — |
 | `POST` | `/api/v1/chat/projects` | — |
 | `DELETE` | `/api/v1/chat/projects/sessions/{session_id}` | — |
@@ -165,9 +166,15 @@ outline: deep
 | `GET` | `/api/v1/chat/sessions/{session_id}` | — |
 | `PATCH` | `/api/v1/chat/sessions/{session_id}` | — |
 | `DELETE` | `/api/v1/chat/sessions/{session_id}` | — |
+| `POST` | `/api/v1/chat/sessions/{session_id}/compact` | — |
 | `PATCH` | `/api/v1/chat/sessions/{session_id}/messages/{message_id}` | — |
 | `POST` | `/api/v1/chat/sessions/{session_id}/messages/{message_id}/regenerate` | — |
+| `PUT` | `/api/v1/chat/sessions/{session_id}/permission-mode` | — |
+| `PUT` | `/api/v1/chat/sessions/{session_id}/persona` | — |
+| `GET` | `/api/v1/chat/sessions/{session_id}/settings` | — |
 | `POST` | `/api/v1/chat/sessions/{session_id}/stop` | — |
+| `GET` | `/api/v1/chat/sessions/{session_id}/subagents` | — |
+| `POST` | `/api/v1/chat/sessions/{session_id}/subagents/{agent_id}/cancel` | — |
 | `POST` | `/api/v1/chat/threads` | — |
 | `GET` | `/api/v1/chat/threads/{thread_id}` | — |
 | `DELETE` | `/api/v1/chat/threads/{thread_id}` | — |

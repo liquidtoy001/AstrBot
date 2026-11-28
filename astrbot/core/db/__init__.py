@@ -866,8 +866,19 @@ class BaseDatabase(abc.ABC):
         self,
         session_id: str,
         display_name: str | None = None,
+        workspace_path: str | None = None,
+        pinned: bool | None = None,
     ) -> None:
-        """Update a Platform session's updated_at timestamp and optionally display_name."""
+        """Update a Platform session's timestamp and the given fields.
+
+        Args:
+            session_id: Platform session ID.
+            display_name: New display name, or None to keep the current one.
+            workspace_path: New workspace path, an empty string to clear it, or
+                None to keep the current one.
+            pinned: Whether the conversation is pinned, or None to keep the
+                current state. Pinning alone leaves the timestamp unchanged.
+        """
         ...
 
     @abc.abstractmethod
@@ -969,6 +980,7 @@ class BaseDatabase(abc.ABC):
         description: str | None = None,
         workspace_type: str = "session",
         workspace_path: str | None = None,
+        shared_memory: bool = False,
     ) -> ChatUIProject:
         """Create a new ChatUI project."""
         ...
@@ -997,6 +1009,8 @@ class BaseDatabase(abc.ABC):
         description: str | None = None,
         workspace_type: str | None = None,
         workspace_path: str | None = None,
+        shared_memory: bool | None = None,
+        pinned: bool | None = None,
     ) -> None:
         """Update a ChatUI project."""
         ...

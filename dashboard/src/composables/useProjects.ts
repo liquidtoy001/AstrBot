@@ -4,6 +4,9 @@ import type { Project } from '@/components/chat/ProjectList.vue';
 
 type WorkspaceType = 'session' | 'project' | 'custom';
 
+/** Drag data type carrying the ID of a conversation dragged in the chat sidebar. */
+export const SESSION_DRAG_TYPE = 'application/x-astrbot-session';
+
 function projectErrorMessage(error: unknown, fallback: string) {
     const responseMessage = (error as any)?.response?.data?.message;
     if (typeof responseMessage === 'string' && responseMessage.trim()) {
@@ -34,7 +37,8 @@ export function useProjects() {
         emoji?: string,
         description?: string,
         workspaceType: WorkspaceType = 'project',
-        workspacePath?: string
+        workspacePath?: string,
+        sharedMemory?: boolean
     ) {
         try {
             const res = await chatApi.createProject({
@@ -42,7 +46,8 @@ export function useProjects() {
                 emoji: emoji || '📁',
                 description,
                 workspace_type: workspaceType,
-                workspace_path: workspacePath
+                workspace_path: workspacePath,
+                shared_memory: sharedMemory
             });
             if (res.data.status === 'ok') {
                 await getProjects();
@@ -61,7 +66,8 @@ export function useProjects() {
         emoji?: string,
         description?: string,
         workspaceType?: WorkspaceType,
-        workspacePath?: string
+        workspacePath?: string,
+        sharedMemory?: boolean
     ) {
         try {
             const res = await chatApi.updateProject(projectId, {
@@ -69,7 +75,8 @@ export function useProjects() {
                 emoji,
                 description,
                 workspace_type: workspaceType,
-                workspace_path: workspacePath
+                workspace_path: workspacePath,
+                shared_memory: sharedMemory
             });
             if (res.data.status === 'ok') {
                 await getProjects();
@@ -80,6 +87,19 @@ export function useProjects() {
             console.error('Failed to update project:', error);
             throw new Error(projectErrorMessage(error, 'Failed to update project'));
         }
+    }
+
+    async function setProjectPinned(projectId: string, pinned: boolean) {
+        try {
+            const res = await chatApi.updateProject(projectId, { pinned });
+            if (res.data.status === 'ok') {
+                await getProjects();
+                return true;
+            }
+        } catch (error) {
+            console.error('Failed to pin project:', error);
+        }
+        return false;
     }
 
     async function deleteProject(projectId: string) {
@@ -136,6 +156,7 @@ export function useProjects() {
         createProject,
         updateProject,
         deleteProject,
+        setProjectPinned,
         addSessionToProject,
         removeSessionFromProject,
         getProjectSessions

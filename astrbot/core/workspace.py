@@ -165,6 +165,28 @@ def resolve_project_workspace_root(project: Any, *, fallback_umo: str) -> Path:
     return resolved
 
 
+def project_memory_file(project: Any) -> Path:
+    """Return the memory file shared by the conversations of a project.
+
+    Args:
+        project: Project-like object with an ID and workspace fields.
+
+    Returns:
+        ``MEMORY.md`` in the project's shared or custom workspace. A project
+        whose conversations keep separate workspaces uses the project's default
+        directory, so there is still one file for all of them.
+
+    Raises:
+        ValueError: If the project's workspace cannot be resolved.
+    """
+    # The fallback names the project's default directory, which is used when
+    # the project has no directory of its own.
+    root = resolve_project_workspace_root(
+        project, fallback_umo=f"project_{project.project_id}"
+    )
+    return root / "MEMORY.md"
+
+
 def parse_webchat_umo(umo: str) -> tuple[str, str] | None:
     """Extract creator and session ID from a webchat UMO.
 
@@ -210,6 +232,16 @@ async def resolve_workspace_root_for_umo(
         from astrbot.core import db_helper
 
         db = db_helper
+
+    # A conversation's own workspace path takes priority over its project's.
+    # API key callers may not point a workspace outside AstrBot workspaces.
+    if not creator.startswith(API_KEY_USERNAME_PREFIX):
+        session = await db.get_platform_session_by_id(session_id)
+        workspace_path = normalize_workspace_path(
+            getattr(session, "workspace_path", None)
+        )
+        if workspace_path and session.creator == creator:
+            return workspace_path_to_root(workspace_path)
 
     project = await db.get_project_by_session(session_id=session_id, creator=creator)
     if not project:

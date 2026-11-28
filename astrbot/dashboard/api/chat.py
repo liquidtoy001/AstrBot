@@ -8,6 +8,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
+from astrbot.core.astr_agent_runtime.permission_mode import (
+    conversation_key,
+    set_conversation_permission_mode,
+)
+from astrbot.core.astr_agent_runtime.tools.computer_tools.file_undo import undo_change
 from astrbot.core.message.components import UIInteraction, ViewContext
 from astrbot.core.message.interactive_ui import ViewActionRequest, ViewError, view_store
 from astrbot.dashboard.async_utils import run_maybe_async
@@ -15,8 +20,10 @@ from astrbot.dashboard.responses import error, ok
 from astrbot.dashboard.schemas import (
     ChatMessagePatchRequest,
     ChatMessageRegenerateRequest,
+    ChatPermissionModeRequest,
     ChatSessionBatchDeleteRequest,
     ChatSessionPatchRequest,
+    ChatSessionPersonaRequest,
     ChatThreadCreateRequest,
     ChatThreadMessageRequest,
 )
@@ -442,6 +449,26 @@ async def get_chat_session(
     )
 
 
+@router.post("/chat/file-changes/{change_id}/undo")
+async def undo_chat_file_change(
+    change_id: str,
+    auth: AuthContext = Depends(require_chat_scope),
+):
+    """Undo one file write/edit made by the agent, if the file is unchanged since.
+
+    Args:
+        change_id: Journal id from the tool call's ``file_change`` preview.
+        auth: Only the user whose conversation made the change may undo it.
+
+    Returns:
+        OK with a message, or 409 when the undo is refused.
+    """
+    undone, message = await asyncio.to_thread(undo_change, change_id, auth.username)
+    if not undone:
+        return JSONResponse(error(message), status_code=409)
+    return ok({"message": message})
+
+
 @router.patch("/chat/sessions/{session_id}")
 async def update_chat_session(
     session_id: str,
@@ -450,12 +477,48 @@ async def update_chat_session(
     service: ChatService = Depends(get_service),
 ):
     return await _run(
-        lambda: service.update_session_display_name(
+        lambda: service.update_session(
             auth.username,
             session_id,
             payload.display_name,
+            payload.workspace_path,
+            payload.pinned,
         )
     )
+
+
+@router.put("/chat/sessions/{session_id}/permission-mode")
+async def set_chat_permission_mode(
+    session_id: str,
+    payload: ChatPermissionModeRequest,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatService = Depends(get_service),
+):
+    """Apply a ChatUI permission mode change to work already running.
+
+    Sub-agents and later tool calls of a running turn read the mode at each
+    call, so the change takes effect from their next tool call.
+
+    Args:
+        session_id: The caller's own WebChat conversation ID.
+        payload: The newly selected mode.
+        auth: Authenticated dashboard user.
+        service: Session storage used to verify ownership.
+
+    Returns:
+        OK, or 403 if the conversation is not the caller's WebChat session.
+    """
+    session = await service.db.get_platform_session_by_id(session_id)
+    if (
+        session is None
+        or session.creator != auth.username
+        or session.platform_id != "webchat"
+    ):
+        return JSONResponse(error("Session unavailable"), status_code=403)
+    set_conversation_permission_mode(
+        conversation_key(auth.username, session_id), payload.mode
+    )
+    return ok({"mode": payload.mode})
 
 
 @router.delete("/chat/sessions/{session_id}")
@@ -474,6 +537,64 @@ async def stop_chat_session(
     service: ChatService = Depends(get_service),
 ):
     return await _run(lambda: service.stop_session(auth.username, session_id))
+
+
+@router.get("/chat/sessions/{session_id}/subagents")
+async def list_chat_subagents(
+    session_id: str,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatService = Depends(get_service),
+):
+    """List the sub-agents of the caller's own conversation, newest first."""
+    return await _run(lambda: service.list_subagents(auth.username, session_id))
+
+
+@router.post("/chat/sessions/{session_id}/subagents/{agent_id}/cancel")
+async def cancel_chat_subagent(
+    session_id: str,
+    agent_id: str,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatService = Depends(get_service),
+):
+    """Stop one sub-agent of the caller's own conversation; its session is kept."""
+    return await _run(
+        lambda: service.cancel_subagent(auth.username, session_id, agent_id)
+    )
+
+
+@router.post("/chat/sessions/{session_id}/compact")
+async def compact_chat_session(
+    session_id: str,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatService = Depends(get_service),
+):
+    """Summarize the earlier model context of the caller's own conversation now."""
+    return await _run(lambda: service.compact_session(auth.username, session_id))
+
+
+@router.get("/chat/sessions/{session_id}/settings")
+async def get_chat_session_settings(
+    session_id: str,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatService = Depends(get_service),
+):
+    """Return the config profile, provider and persona of the caller's conversation."""
+    return await _run(lambda: service.get_session_settings(auth.username, session_id))
+
+
+@router.put("/chat/sessions/{session_id}/persona")
+async def set_chat_session_persona(
+    session_id: str,
+    payload: ChatSessionPersonaRequest,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatService = Depends(get_service),
+):
+    """Set the persona session override of the caller's own conversation."""
+    return await _run(
+        lambda: service.set_session_persona(
+            auth.username, session_id, payload.persona_id
+        )
+    )
 
 
 @router.get("/chat/runs/{run_id}/stream")
