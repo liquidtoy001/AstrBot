@@ -123,7 +123,20 @@
 </template>
 
 <script lang="ts">
+import { ref } from "vue";
+
 let logoCount = 0;
+
+// SMIL ignores the reduced-motion media query, so follow it here, including
+// a change while a reply is in progress. One listener serves every logo.
+const reducedMotionQuery =
+  typeof window !== "undefined"
+    ? window.matchMedia?.("(prefers-reduced-motion: reduce)")
+    : undefined;
+const reduceMotion = ref(Boolean(reducedMotionQuery?.matches));
+reducedMotionQuery?.addEventListener("change", (event) => {
+  reduceMotion.value = event.matches;
+});
 
 const LARGE_STAR =
   "m246.3 328.1-17.8 41.2c-6.4 14.8-26.9 14.8-33.3 0l-17.8-41.2c-14.9-34.2-41.8-61.4-75.3-76.3l-48.8-21.6c-14.7-6.5-14.7-27.9 0-34.4l47.2-21c34.4-15.3 61.7-43.5 76.4-78.8l18-43.7c6.3-15.2 27.3-15.2 33.6 0l18 43.7c14.7 35.3 42 63.6 76.4 78.8l47.2 21c14.7 6.5 14.7 27.9 0 34.4l-48.8 21.6c-33.5 14.8-60.4 42.1-75.3 76.2z";
@@ -133,11 +146,22 @@ const SMALL_STAR =
 // A tilted orbit around the large star: the first half swings down in front
 // and grows, the second half shrinks behind. Each point is [x, y, scale].
 const ORBIT_POINTS = [
-  [20.58, 6.14, 1], [20.78, 8.09, 1.1], [19.51, 10.38, 1.18],
-  [17.08, 13.14, 1.23], [13.86, 15.93, 1.25], [10.34, 18.34, 1.23],
-  [7.06, 20, 1.18], [4.52, 20.65, 1.1], [3.1, 20.2, 1], [3.02, 18.71, 0.9],
-  [4.29, 16.42, 0.82], [6.72, 13.66, 0.77], [9.94, 10.87, 0.75],
-  [13.46, 8.46, 0.77], [16.74, 6.8, 0.82], [19.28, 6.15, 0.9],
+  [20.58, 6.14, 1],
+  [20.78, 8.09, 1.1],
+  [19.51, 10.38, 1.18],
+  [17.08, 13.14, 1.23],
+  [13.86, 15.93, 1.25],
+  [10.34, 18.34, 1.23],
+  [7.06, 20, 1.18],
+  [4.52, 20.65, 1.1],
+  [3.1, 20.2, 1],
+  [3.02, 18.71, 0.9],
+  [4.29, 16.42, 0.82],
+  [6.72, 13.66, 0.77],
+  [9.94, 10.87, 0.75],
+  [13.46, 8.46, 0.77],
+  [16.74, 6.8, 0.82],
+  [19.28, 6.15, 0.9],
   [20.58, 6.14, 1],
 ];
 const ORBIT = {
@@ -164,8 +188,20 @@ const WAVE = `M-26 0 q3 -2 6 0${" t6 0".repeat(11)} V60 H-26 Z`;
 // blue, centred on the orbit's start, so the small star then rests at the
 // top right.
 const TIDES = [
-  { name: "gold", top: "#ffe08a", bottom: "#f5a623", rise: "0;0.06;0.45;1", drift: "0 0;12 0" },
-  { name: "blue", top: "#4aa3dc", bottom: "#2f86bd", rise: "0;0.5;0.94;1", drift: "0 0;-12 0" },
+  {
+    name: "gold",
+    top: "#ffe08a",
+    bottom: "#f5a623",
+    rise: "0;0.06;0.45;1",
+    drift: "0 0;12 0",
+  },
+  {
+    name: "blue",
+    top: "#4aa3dc",
+    bottom: "#2f86bd",
+    rise: "0;0.5;0.94;1",
+    drift: "0 0;-12 0",
+  },
 ];
 </script>
 
@@ -181,11 +217,7 @@ const props = defineProps<{
   animated?: boolean;
 }>();
 
-// SMIL ignores the reduced-motion media query, so check it here.
-const reduceMotion =
-  typeof window !== "undefined" &&
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-const moving = computed(() => Boolean(props.animated) && !reduceMotion);
+const moving = computed(() => Boolean(props.animated) && !reduceMotion.value);
 
 // Several logos share a page, so each needs its own element ids.
 const uid = `chatui-logo-${++logoCount}`;
