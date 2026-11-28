@@ -61,7 +61,13 @@ test("the project menu edits, pins and deletes the project it was opened on", as
   const component = loadSource(
     new URL("../src/components/chat/ProjectList.vue", import.meta.url),
     {
-      "@lucide/vue": { Pencil: "Pencil", Pin: "Pin", PinOff: "PinOff", Trash2: "Trash2" },
+      "@lucide/vue": {
+        FolderPlus: "FolderPlus",
+        Pencil: "Pencil",
+        Pin: "Pin",
+        PinOff: "PinOff",
+        Trash2: "Trash2",
+      },
       "@/i18n/composables": i18n,
       "@/utils/chatPreferences": { chatPreferences: () => ({ global: {} }) },
       "@/utils/confirmDialog": {
@@ -79,6 +85,7 @@ test("the project menu edits, pins and deletes the project it was opened on", as
         {
           projects: [],
           projectSessions: {},
+          projectGroups: {},
           loadingProjectIds: [],
           selectedProjectId: null,
           activeSessionId: null,
@@ -88,7 +95,7 @@ test("the project menu edits, pins and deletes the project it was opened on", as
   });
   try {
     const project = { project_id: "p1", title: "Docs", pinned: true };
-    list.state.openProjectMenu({ clientX: 30, clientY: 40 }, project);
+    list.state.openProjectMenu({ clientX: 30, clientY: 40 }, project, null);
     assert.equal(list.state.projectMenuOpen, true);
     assert.deepEqual(plain(list.state.projectMenuPosition), [30, 40]);
     // A pinned project offers to unpin.
@@ -98,6 +105,7 @@ test("the project menu edits, pins and deletes the project it was opened on", as
       ),
       [
         ["edit", "project.edit", "Pencil"],
+        ["newGroup", "project.newGroup", "FolderPlus"],
         ["pin", "actions.unpin", "PinOff"],
         ["delete", "project.delete", "Trash2"],
       ],

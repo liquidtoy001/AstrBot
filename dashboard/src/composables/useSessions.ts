@@ -11,6 +11,8 @@ export interface Session {
     workspace_path?: string | null;
     // Listed before the other conversations.
     pinned?: boolean;
+    // Group inside its project; listed only for project conversations.
+    group_id?: string | null;
     // Set when a pinned conversation listed in the sidebar is in a project.
     project_id?: string | null;
     project_title?: string | null;

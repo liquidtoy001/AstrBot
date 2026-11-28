@@ -229,6 +229,13 @@
     "loadingSessions": "Loading conversations...",
     "noSessions": "No conversations in this project",
     "noProjects": "No projects",
+    "newGroup": "New group",
+    "renameGroup": "Rename group",
+    "deleteGroup": "Delete group",
+    "groupName": "Group name",
+    "confirmDeleteGroup": "Delete the group \"{name}\"? Its conversations stay in the project and are not deleted.",
+    "moveToGroup": "Move to group",
+    "noGroup": "No group",
     "confirmDelete": "Are you sure you want to delete project \"{title}\"? Conversations in this project will not be deleted."
   },
   "botSessions": {

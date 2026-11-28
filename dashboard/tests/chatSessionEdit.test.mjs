@@ -85,7 +85,8 @@ test("a project accepts a dragged conversation and ignores other drags", () => {
   ).default;
   const props = {
     projects: [],
-    projectSessions: {},
+    projectSessions: { p1: [{ session_id: "s3", group_id: "g1" }] },
+    projectGroups: {},
     loadingProjectIds: [],
     selectedProjectId: null,
     activeSessionId: null,
@@ -106,17 +107,26 @@ test("a project accepts a dragged conversation and ignores other drags", () => {
     const files = dragEvent(["Files"]);
     list.state.handleSessionDragOver(files, "p1");
     assert.equal(files.prevented, false);
-    assert.equal(list.state.dropProjectId, null);
+    assert.equal(list.state.dropTarget, null);
 
     const over = dragEvent([DRAG_TYPE]);
     list.state.handleSessionDragOver(over, "p1");
     assert.equal(over.prevented, true);
-    assert.equal(list.state.dropProjectId, "p1");
+    assert.equal(list.state.dropTarget, "p1");
 
-    list.state.handleSessionDrop(dragEvent([DRAG_TYPE], "s1"), "p1");
-    assert.equal(list.state.dropProjectId, null);
-    list.state.handleSessionDrop(dragEvent(["Files"]), "p1");
-    assert.deepEqual(emitted, [["moveSession", "s1", "p1"]]);
+    list.state.handleSessionDrop(dragEvent([DRAG_TYPE], "s1"), "p1", null);
+    assert.equal(list.state.dropTarget, null);
+    list.state.handleSessionDrop(dragEvent(["Files"]), "p1", null);
+    // Onto a group: into the group. A grouped conversation dropped on its
+    // project goes to the project root; onto its own group, nothing happens.
+    list.state.handleSessionDrop(dragEvent([DRAG_TYPE], "s2"), "p1", "g2");
+    list.state.handleSessionDrop(dragEvent([DRAG_TYPE], "s3"), "p1", null);
+    list.state.handleSessionDrop(dragEvent([DRAG_TYPE], "s3"), "p1", "g1");
+    assert.deepEqual(emitted, [
+      ["moveSession", "s1", "p1"],
+      ["moveSessionToGroup", "s2", "p1", "g2"],
+      ["moveSessionToGroup", "s3", "p1", null],
+    ]);
   } finally {
     list.stop();
   }

@@ -229,6 +229,13 @@
     "loadingSessions": "加载对话中...",
     "noSessions": "该项目暂无对话",
     "noProjects": "暂无项目",
+    "newGroup": "新建分组",
+    "renameGroup": "重命名分组",
+    "deleteGroup": "删除分组",
+    "groupName": "分组名称",
+    "confirmDeleteGroup": "确定要删除分组 \"{name}\" 吗？其中的对话会回到项目下，不会被删除。",
+    "moveToGroup": "移到分组",
+    "noGroup": "不分组",
     "confirmDelete": "确定要删除项目 \"{title}\" 吗？项目中的对话不会被删除。"
   },
   "botSessions": {

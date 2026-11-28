@@ -190,6 +190,7 @@
           ref="sidebarProjects"
           :projects="projects"
           :project-sessions="projectSessionsById"
+          :project-groups="projectGroupsById"
           :loading-project-ids="loadingProjectSessionIds"
           :selected-project-id="selectedProjectId"
           :active-session-id="currSessionId"
@@ -202,6 +203,9 @@
           @select-session="selectProjectSession"
           @delete-session="deleteProjectSession"
           @move-session="moveSessionToProject"
+          @move-session-to-group="moveSessionToGroup"
+          @save-group="saveProjectGroup"
+          @delete-group="deleteProjectGroup"
           @pin-project="toggleProjectPin"
           @pin-session="toggleSessionPin"
           @session-menu="openSessionMenu"
@@ -761,7 +765,10 @@ import ChatToolbarContext from "@/components/chat/ChatToolbarContext.vue";
 import ProjectDialog, {
   type ProjectFormData,
 } from "@/components/chat/ProjectDialog.vue";
-import ProjectList, { type Project } from "@/components/chat/ProjectList.vue";
+import ProjectList, {
+  type Project,
+  type ProjectGroup,
+} from "@/components/chat/ProjectList.vue";
 import BotSessionList, {
   type BotSession,
 } from "@/components/chat/BotSessionList.vue";
@@ -927,6 +934,7 @@ const editingMessage = ref<ChatRecord | null>(null);
 const savingMessageEdit = ref(false);
 const projectSessions = ref<Session[]>([]);
 const projectSessionsById = ref<Record<string, Session[]>>({});
+const projectGroupsById = ref<Record<string, ProjectGroup[]>>({});
 const loadingProjectSessionIds = ref<string[]>([]);
 const loadingSessions = ref(false);
 const draft = ref(readChatDraft(currSessionId.value));
@@ -1793,11 +1801,18 @@ async function loadProjectSessions(projectId = selectedProjectId.value) {
     projectSessions.value = [];
     return [];
   }
-  const sessions = await getProjectSessions(projectId);
+  const [sessions, groups] = await Promise.all([
+    getProjectSessions(projectId),
+    chatApi
+      .listProjectGroups(projectId)
+      .then((res) => (res.data.status === "ok" ? res.data.data || [] : []))
+      .catch(() => []),
+  ]);
   projectSessionsById.value = {
     ...projectSessionsById.value,
     [projectId]: sessions,
   };
+  projectGroupsById.value = { ...projectGroupsById.value, [projectId]: groups };
   if (projectId === selectedProjectId.value) {
     projectSessions.value = sessions;
   }
@@ -1952,6 +1967,56 @@ async function moveSessionToProject(
   return true;
 }
 
+/** Create a group (no group ID) or rename one, then reload its project. */
+async function saveProjectGroup(
+  projectId: string,
+  groupId: string | null,
+  name: string,
+) {
+  try {
+    const res = groupId
+      ? await chatApi.renameProjectGroup(projectId, groupId, name)
+      : await chatApi.createProjectGroup(projectId, name);
+    if (res.data.status !== "ok") throw new Error(res.data.message || "");
+  } catch (error) {
+    console.error("Failed to save the group:", error);
+    toast.error(tm("conversation.updateFailed"));
+    return;
+  }
+  await loadProjectSessions(projectId);
+}
+
+/** Delete a group; its conversations stay in the project root. */
+async function deleteProjectGroup(projectId: string, groupId: string) {
+  try {
+    const res = await chatApi.deleteProjectGroup(projectId, groupId);
+    if (res.data.status !== "ok") throw new Error(res.data.message || "");
+  } catch (error) {
+    console.error("Failed to delete the group:", error);
+    toast.error(tm("conversation.updateFailed"));
+    return;
+  }
+  await loadProjectSessions(projectId);
+}
+
+/** Move a conversation into a project's group, or to its root with null. */
+async function moveSessionToGroup(
+  sessionId: string,
+  projectId: string,
+  groupId: string | null,
+) {
+  // A conversation from elsewhere joins the project first.
+  if (!(await moveSessionToProject(sessionId, projectId))) return;
+  try {
+    const res = await chatApi.setProjectSessionGroup(projectId, sessionId, groupId);
+    if (res.data.status !== "ok") throw new Error(res.data.message || "");
+  } catch (error) {
+    console.error("Failed to move the conversation to the group:", error);
+    toast.error(tm("conversation.moveFailed"));
+  }
+  await loadProjectSessions(projectId);
+}
+
 async function deleteSidebarSession(session: SidebarSession) {
   const title = sessionTitle(session);
   const message = tm("conversation.confirmDelete", { name: title });
@@ -2002,6 +2067,17 @@ const sessionMenuItems = computed(() => {
   const session = menuSession.value;
   if (!session) return [];
   const projectId = sessionProjectId(session.session_id);
+  // "group:<group id>" moves into a group of its project; "group:" to the root.
+  const groupId =
+    projectSessionsById.value[projectId]?.find(
+      (item) => item.session_id === session.session_id,
+    )?.group_id || "";
+  const groupTargets = [
+    ...(projectGroupsById.value[projectId] || [])
+      .filter((group) => group.group_id !== groupId)
+      .map((group) => ({ key: `group:${group.group_id}`, title: group.name })),
+    ...(groupId ? [{ key: "group:", title: tm("project.noGroup") }] : []),
+  ];
   // "move:<project id>" moves into a project; "move:" takes it out.
   const targets = [
     ...projects.value
@@ -2021,6 +2097,16 @@ const sessionMenuItems = computed(() => {
             title: tm("conversation.moveToProject"),
             icon: FolderInput,
             children: targets,
+          },
+        ]
+      : []),
+    ...(groupTargets.length
+      ? [
+          {
+            key: "group",
+            title: tm("project.moveToGroup"),
+            icon: FolderInput,
+            children: groupTargets,
           },
         ]
       : []),
@@ -2052,6 +2138,13 @@ async function handleSessionMenu(key: string) {
   if (key === "delete") await deleteSidebarSession(session);
   if (key.startsWith("move:")) {
     await moveSessionToProject(session.session_id, key.slice(5) || null);
+  }
+  if (key.startsWith("group:")) {
+    await moveSessionToGroup(
+      session.session_id,
+      sessionProjectId(session.session_id),
+      key.slice(6) || null,
+    );
   }
 }
 

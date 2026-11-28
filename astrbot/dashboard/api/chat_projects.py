@@ -7,7 +7,11 @@ from fastapi.responses import FileResponse
 
 from astrbot.dashboard.async_utils import run_maybe_async
 from astrbot.dashboard.responses import error, ok
-from astrbot.dashboard.schemas import ChatProjectRequest
+from astrbot.dashboard.schemas import (
+    ChatProjectGroupRequest,
+    ChatProjectRequest,
+    ChatProjectSessionGroupRequest,
+)
 from astrbot.dashboard.services.chatui_project_service import (
     ChatUIProjectService,
     ChatUIProjectServiceError,
@@ -246,6 +250,65 @@ async def add_dashboard_chat_project_session(
 ):
     body = await _json_or_empty(request)
     return await _run(lambda: service.add_session_to_project(username, body))
+
+
+@router.get("/chat/projects/{project_id}/groups")
+async def list_chat_project_groups(
+    project_id: str,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatUIProjectService = Depends(get_service),
+):
+    return await _run(lambda: service.list_groups(auth.username, project_id))
+
+
+@router.post("/chat/projects/{project_id}/groups")
+async def create_chat_project_group(
+    project_id: str,
+    payload: ChatProjectGroupRequest,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatUIProjectService = Depends(get_service),
+):
+    return await _run(
+        lambda: service.create_group(auth.username, project_id, payload.name)
+    )
+
+
+@router.patch("/chat/projects/{project_id}/groups/{group_id}")
+async def rename_chat_project_group(
+    project_id: str,
+    group_id: str,
+    payload: ChatProjectGroupRequest,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatUIProjectService = Depends(get_service),
+):
+    return await _run(
+        lambda: service.rename_group(auth.username, project_id, group_id, payload.name)
+    )
+
+
+@router.delete("/chat/projects/{project_id}/groups/{group_id}")
+async def delete_chat_project_group(
+    project_id: str,
+    group_id: str,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatUIProjectService = Depends(get_service),
+):
+    return await _run(lambda: service.delete_group(auth.username, project_id, group_id))
+
+
+@router.put("/chat/projects/{project_id}/sessions/{session_id}/group")
+async def set_chat_project_session_group(
+    project_id: str,
+    session_id: str,
+    payload: ChatProjectSessionGroupRequest,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatUIProjectService = Depends(get_service),
+):
+    return await _run(
+        lambda: service.set_session_group(
+            auth.username, project_id, session_id, payload.group_id
+        )
+    )
 
 
 @router.delete("/chat/projects/sessions/{session_id}")

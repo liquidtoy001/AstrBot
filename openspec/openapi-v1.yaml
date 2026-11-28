@@ -1852,6 +1852,111 @@ paths:
         "200":
           $ref: "#/components/responses/Ok"
 
+  /api/v1/chat/projects/{project_id}/groups:
+    get:
+      tags: [Chat]
+      summary: List conversation groups in a ChatUI project
+      operationId: listChatProjectGroups
+      x-astrbot-scope: chat
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+    post:
+      tags: [Chat]
+      summary: Create a conversation group in a ChatUI project
+      operationId: createChatProjectGroup
+      x-astrbot-scope: chat
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatProjectGroupRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+
+  /api/v1/chat/projects/{project_id}/groups/{group_id}:
+    patch:
+      tags: [Chat]
+      summary: Rename a conversation group
+      operationId: renameChatProjectGroup
+      x-astrbot-scope: chat
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: group_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatProjectGroupRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+    delete:
+      tags: [Chat]
+      summary: Delete a conversation group; its conversations stay in the project root
+      operationId: deleteChatProjectGroup
+      x-astrbot-scope: chat
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: group_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+
+  /api/v1/chat/projects/{project_id}/sessions/{session_id}/group:
+    put:
+      tags: [Chat]
+      summary: Move a project conversation into a group, or to the project root
+      operationId: setChatProjectSessionGroup
+      x-astrbot-scope: chat
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatProjectSessionGroupRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+
   /api/v1/chat/projects/sessions/{session_id}:
     delete:
       tags: [Chat]
@@ -6725,6 +6830,18 @@ components:
           $ref: "#/components/schemas/ChatFlags"
       additionalProperties: false
 
+    ChatProjectGroupRequest:
+      type: object
+      properties:
+        name:
+          type: string
+    ChatProjectSessionGroupRequest:
+      type: object
+      properties:
+        group_id:
+          type: string
+          nullable: true
+          description: Group in the same project, or null for the project root.
     ChatProjectRequest:
       type: object
       properties:
