@@ -2861,7 +2861,6 @@ async function stopCurrentSession() {
   /* The open conversation or project in the sidebar: a neutral fill
      in the sidebar's own colors, a step darker than hover. */
   --chat-session-selected-bg: rgba(var(--v-theme-primary), 0.22);
-  --chat-sidebar-divider: rgba(var(--v-theme-on-surface), 0.12);
   --chat-page-bg: #fdfcfc;
   --chat-border: #f2f2f2;
   --chat-muted: rgba(var(--v-theme-on-surface), 0.62);
@@ -2893,7 +2892,6 @@ async function stopCurrentSession() {
 .chat-ui.is-dark {
   --chat-session-active-bg: rgba(255, 255, 255, 0.08);
   --chat-session-selected-bg: rgba(var(--v-theme-primary), 0.22);
-  --chat-sidebar-divider: rgba(255, 255, 255, 0.12);
   --chat-page-bg: rgb(var(--v-theme-background));
   --chat-border: rgba(255, 255, 255, 0.1);
   --chat-section-label: rgba(255, 255, 255, 0.5);
@@ -2909,7 +2907,7 @@ async function stopCurrentSession() {
   top: 0 !important;
   height: 100dvh !important;
   background: var(--astrbot-chrome-bg, rgb(var(--v-theme-surface)));
-  border-right: 1px solid var(--chat-sidebar-divider);
+  border-right: 0;
   user-select: none;
 }
 
@@ -2931,6 +2929,7 @@ async function stopCurrentSession() {
 
 .chat-sidebar.collapsed {
   background: var(--astrbot-chrome-bg, rgb(var(--v-theme-surface)));
+  border-right: 0;
 }
 
 /* Starts below the toolbar band, which is the desktop window's drag region. */
@@ -3328,12 +3327,9 @@ async function stopCurrentSession() {
   min-height: 36px;
 }
 
-/* A thin line sets it apart from the lists that scroll above it; the
-   background stays the sidebar's own. */
 .sidebar-footer {
   margin-top: auto;
-  padding: 4px 16px;
-  border-top: 1px solid var(--chat-sidebar-divider);
+  padding: 4px 16px 2px;
 }
 
 .chat-sidebar.collapsed .sidebar-footer {
