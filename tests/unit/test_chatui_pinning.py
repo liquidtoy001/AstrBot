@@ -51,7 +51,7 @@ async def test_pinned_conversation_is_listed_first_without_counting_as_activity(
     assert await listed(db) == ["new", "mid", "old"]
     before = (await db.get_platform_session_by_id("old")).updated_at
 
-    await service.update_session_display_name("alice", "old", None, pinned=True)
+    await service.update_session("alice", "old", None, pinned=True)
     session = await db.get_platform_session_by_id("old")
     assert session.pinned is True
     # Pinning must not look like a new message.
@@ -63,7 +63,7 @@ async def test_pinned_conversation_is_listed_first_without_counting_as_activity(
     assert await listed(db) == ["new", "mid", "old"]
 
     # Unpinned, it goes back to its place by activity.
-    await service.update_session_display_name("alice", "old", None, pinned=False)
+    await service.update_session("alice", "old", None, pinned=False)
     assert await listed(db, with_pins=True) == ["new", "mid", "old"]
 
 

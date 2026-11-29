@@ -1671,6 +1671,7 @@ function openSessionEditDialog(sessionId: string) {
   editingSession.value = {
     display_name: session?.display_name || "",
     project_id: sessionProjectId(sessionId),
+    workspace_path: session?.workspace_path || "",
   };
   sessionEditError.value = "";
   sessionEditOpen.value = true;
@@ -1685,10 +1686,13 @@ async function saveSessionEdit(data: SessionEditData) {
   sessionEditError.value = "";
   try {
     // Saving the name counts as activity, so an unchanged name is not saved.
+    // The path is validated on save, so it is only sent when it changed.
     const renamed = data.display_name !== before.display_name;
-    if (renamed) {
+    const pathChanged = data.workspace_path !== before.workspace_path;
+    if (renamed || pathChanged) {
       const response = await chatApi.updateSession(sessionId, {
-        display_name: data.display_name,
+        ...(renamed ? { display_name: data.display_name } : {}),
+        ...(pathChanged ? { workspace_path: data.workspace_path } : {}),
       });
       if (response.data?.status === "error") {
         sessionEditError.value =
@@ -1703,12 +1707,13 @@ async function saveSessionEdit(data: SessionEditData) {
       ]) {
         if (session.session_id === sessionId) {
           session.display_name = data.display_name;
+          session.workspace_path = data.workspace_path || null;
         }
       }
     }
     if (data.project_id !== before.project_id) {
       if (!(await moveSessionToProject(sessionId, data.project_id || null))) {
-        // The name is saved; keep the dialog open on the new state.
+        // The other fields are saved; keep the dialog open on the new state.
         editingSession.value = { ...data, project_id: before.project_id };
         return;
       }

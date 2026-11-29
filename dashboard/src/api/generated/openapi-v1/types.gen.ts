@@ -191,6 +191,10 @@ export type ChatSessionPatchRequest = {
      * Whether the ChatUI lists the conversation before the others.
      */
     pinned?: boolean;
+    /**
+     * Dashboard-only workspace path of this conversation; an empty string restores the project or default workspace.
+     */
+    workspace_path?: string;
 };
 
 export type ChatThreadCreateRequest = {

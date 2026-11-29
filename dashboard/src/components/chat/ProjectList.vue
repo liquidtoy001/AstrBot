@@ -225,6 +225,7 @@ export interface ProjectSession {
   display_name?: string | null;
   // Listed first in its project and in the sidebar's pinned group.
   pinned?: boolean;
+  workspace_path?: string | null;
   updated_at: string;
 }
 

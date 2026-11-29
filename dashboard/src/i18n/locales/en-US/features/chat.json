@@ -132,6 +132,8 @@
     "edit": "Edit conversation",
     "project": "Project",
     "noProject": "No project",
+    "workspacePath": "Workspace path",
+    "workspacePathHint": "Leave empty to use the project's workspace or the default folder. Enter an absolute local folder path, or the name of a subfolder of the AstrBot workspaces directory.",
     "updateFailed": "Failed to save the conversation settings",
     "moveFailed": "Failed to move the conversation",
     "movedToProject": "Moved to project \"{title}\"",

@@ -178,6 +178,7 @@ class SQLiteDatabase(BaseDatabase):
             await self._ensure_platform_message_history_event_columns(conn)
             await self._ensure_chatui_project_workspace_columns(conn)
             await self._ensure_chatui_pinned_columns(conn)
+            await self._ensure_platform_session_workspace_column(conn)
             # The table-level unique constraint already provides an index for UMO
             # lookups. Older schemas also created this redundant explicit index.
             await conn.execute(text("DROP INDEX IF EXISTS ix_umo_aliases_umo"))
@@ -303,6 +304,14 @@ class SQLiteDatabase(BaseDatabase):
                         "ADD COLUMN pinned BOOLEAN NOT NULL DEFAULT 0"
                     )
                 )
+
+    async def _ensure_platform_session_workspace_column(self, conn) -> None:
+        """Ensure platform_sessions has the per-conversation workspace column."""
+        result = await conn.execute(text("PRAGMA table_info(platform_sessions)"))
+        if "workspace_path" not in {row[1] for row in result.fetchall()}:
+            await conn.execute(
+                text("ALTER TABLE platform_sessions ADD COLUMN workspace_path VARCHAR")
+            )
 
     # ====
     # Platform Statistics
@@ -2434,6 +2443,7 @@ class SQLiteDatabase(BaseDatabase):
         session_id: str,
         display_name: str | None = None,
         pinned: bool | None = None,
+        workspace_path: str | None = None,
     ) -> None:
         """Update a Platform session's timestamp and the given fields.
 
@@ -2443,6 +2453,9 @@ class SQLiteDatabase(BaseDatabase):
             pinned: Whether the conversation is pinned, or None to keep the
                 current state. Pinning alone is not activity, so it leaves the
                 timestamp and therefore the list order unchanged.
+            workspace_path: New workspace path, an empty string to clear it, or
+                None to keep the current one. Like pinning, a new path alone
+                leaves the timestamp unchanged.
         """
         async with self.get_db() as session:
             session: AsyncSession
@@ -2450,12 +2463,14 @@ class SQLiteDatabase(BaseDatabase):
                 values: dict[str, T.Any] = {"updated_at": datetime.now(UTC)}
                 if pinned is not None:
                     values["pinned"] = pinned
-                    if display_name is None:
-                        # Assigning the column to itself also stops the
-                        # model's automatic timestamp refresh.
-                        values["updated_at"] = col(PlatformSession.updated_at)
+                if workspace_path is not None:
+                    values["workspace_path"] = workspace_path or None
                 if display_name is not None:
                     values["display_name"] = display_name
+                elif pinned is not None or workspace_path is not None:
+                    # Assigning the column to itself also stops the
+                    # model's automatic timestamp refresh.
+                    values["updated_at"] = col(PlatformSession.updated_at)
 
                 await session.execute(
                     update(PlatformSession)

@@ -480,6 +480,8 @@ class PlatformSession(TimestampMixin, SQLModel, table=True):
     """0 for private chat, 1 for group chat (not implemented yet)"""
     pinned: bool = Field(default=False, nullable=False)
     """Whether the ChatUI lists this conversation before the others"""
+    workspace_path: str | None = Field(default=None, max_length=1024)
+    """Workspace path of this ChatUI conversation; overrides its project's workspace"""
 
     __table_args__ = (
         UniqueConstraint(

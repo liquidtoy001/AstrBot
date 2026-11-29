@@ -153,6 +153,13 @@ class ChatSessionPatchRequest(OpenModel):
         default=None,
         description="Whether the ChatUI lists the conversation before the others.",
     )
+    workspace_path: str | None = Field(
+        default=None,
+        description=(
+            "Dashboard-only workspace path of this conversation; an empty "
+            "string restores the project or default workspace."
+        ),
+    )
 
 
 class ChatMessagePatchRequest(OpenModel):

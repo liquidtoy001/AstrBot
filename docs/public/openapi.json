@@ -7893,6 +7893,10 @@
           "pinned": {
             "type": "boolean",
             "description": "Whether the ChatUI lists the conversation before the others."
+          },
+          "workspace_path": {
+            "type": "string",
+            "description": "Dashboard-only workspace path of this conversation; an empty string restores the project or default workspace."
           }
         },
         "additionalProperties": false

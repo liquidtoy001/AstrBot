@@ -474,7 +474,11 @@ test("renaming an unloaded session refreshes page boundaries so traversal loses 
   Object.assign(context, {
     sessions: state.sessions,
     editingSessionId: ref("90"),
-    editingSession: ref({ display_name: "Session 90", project_id: "" }),
+    editingSession: ref({
+      display_name: "Session 90",
+      project_id: "",
+      workspace_path: "",
+    }),
     savingSession: ref(false),
     sessionEditError: ref(""),
     sessionEditOpen: ref(true),
@@ -485,7 +489,11 @@ test("renaming an unloaded session refreshes page boundaries so traversal loses 
   await state.getSessions();
   await state.getSessions(true);
   state.currSessionId.value = "90";
-  await context.saveSessionEdit({ display_name: "Renamed 90", project_id: "" });
+  await context.saveSessionEdit({
+    display_name: "Renamed 90",
+    project_id: "",
+    workspace_path: "",
+  });
   assert.deepEqual(pages, [1, 2, 1, 2], "rename must refresh the loaded range");
   assert.equal(state.sessions.value.length, 60);
   assert.equal(state.sessions.value[0].session_id, "90");

@@ -11,6 +11,8 @@ export interface Session {
     // Set when a pinned conversation listed in the sidebar is in a project.
     project_id?: string | null;
     project_title?: string | null;
+    // The conversation's own workspace path; empty to follow its project.
+    workspace_path?: string | null;
     updated_at: string;
     platform_id: string;
     creator: string;
