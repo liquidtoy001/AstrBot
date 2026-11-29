@@ -2860,7 +2860,7 @@ async function stopCurrentSession() {
   --chat-session-active-bg: rgba(var(--v-theme-on-surface), 0.05);
   /* The open conversation or project in the sidebar: a neutral fill
      in the sidebar's own colors, a step darker than hover. */
-  --chat-session-selected-bg: rgba(var(--v-theme-on-surface), 0.1);
+  --chat-session-selected-bg: rgba(var(--v-theme-primary), 0.22);
   --chat-sidebar-divider: rgba(var(--v-theme-on-surface), 0.12);
   --chat-page-bg: #fdfcfc;
   --chat-border: #f2f2f2;
@@ -2892,7 +2892,7 @@ async function stopCurrentSession() {
 
 .chat-ui.is-dark {
   --chat-session-active-bg: rgba(255, 255, 255, 0.08);
-  --chat-session-selected-bg: rgba(255, 255, 255, 0.13);
+  --chat-session-selected-bg: rgba(var(--v-theme-primary), 0.22);
   --chat-sidebar-divider: rgba(255, 255, 255, 0.12);
   --chat-page-bg: rgb(var(--v-theme-background));
   --chat-border: rgba(255, 255, 255, 0.1);
