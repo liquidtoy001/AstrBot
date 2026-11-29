@@ -17,3 +17,7 @@
 - Drag a conversation, including one in the **Pinned** group, onto a project in the sidebar to move it there; a conversation inside a project can be dragged to another project, or back to the **Conversations** list to leave its project. After a move the Agent uses the new project's workspace; files in the previous workspace are not moved.
 - 删除项目后，其中的对话立即出现在「对话」列表里（此前要刷新页面才出现）。
 - After a project is deleted, its conversations appear in the **Conversations** list right away (previously only after reloading the page).
+- 「编辑对话」新增工作区路径：填写该对话自己的工作区（本地绝对路径，或 `data/workspaces` 下的子目录；留空则沿用项目工作区或默认目录）。对话自己的路径优先于项目的工作区设置，保存在服务器上；API 密钥创建的对话不能设置。
+- **Edit conversation** gains a workspace path: the conversation's own workspace (an absolute local path, or a subfolder of `data/workspaces`; empty keeps the project's or the default workspace). It takes priority over the project's workspace setting and is stored on the server. Conversations created with an API key cannot set it.
+- `PATCH /api/v1/chat/sessions/{session_id}` 新增 `workspace_path`（空字符串表示清除）；会话列表、会话详情和项目会话列表返回 `workspace_path`。`platform_sessions` 表新增 `workspace_path` 列，启动时自动添加。工作区文件面板在对话有自己的路径时显示该目录。
+- `PATCH /api/v1/chat/sessions/{session_id}` accepts `workspace_path` (an empty string clears it); session lists, session details and project session lists return `workspace_path`. The `platform_sessions` table gains a `workspace_path` column, added automatically on startup. The workspace files panel shows the conversation's own folder when it has one.
