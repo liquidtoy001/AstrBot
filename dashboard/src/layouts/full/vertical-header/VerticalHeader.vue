@@ -2625,13 +2625,6 @@ html {
   box-shadow: none !important;
 }
 
-/* ChatUI: a 1px line along the top bar's bottom, drawn inside so the toolbar
-   keeps its height. Right panels below it have no top line of their own. */
-.top-header.chat-mode-header,
-.top-header.chat-mode-header.chat-mode-header--dark {
-  box-shadow: inset 0 -1px 0 rgba(var(--v-theme-on-surface), 0.1) !important;
-}
-
 html[data-astrbot-desktop-platform='macos'] .top-header,
 html[data-astrbot-desktop-platform='macos'] .top-header.chat-mode-header,
 html[data-astrbot-desktop-platform='macos'] .top-header.chat-mode-header.chat-mode-header--dark {

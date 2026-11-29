@@ -111,15 +111,15 @@ test("expanded covers the chat area only and panels dock below the top bar", () 
   const panels = read("../src/components/chat/chatPanelTransition.css");
   const card = panels.match(/\.chat-ui > \.chat-side-panel\.chat-side-panel \{([^}]*)\}/);
   assert.ok(card, "shared rule for right panels");
-  // Square corner: the panel's left line meets the top bar's bottom line,
-  // which the top bar draws, so the panel has no top line of its own.
+  // Square corner: the panel keeps its left line and has no top line of its
+  // own. Local build: the top bar draws no bottom line either.
   assert.doesNotMatch(card[1], /radius/);
   assert.doesNotMatch(card[1], /border-top:/);
   assert.match(card[1], /border-left: 1px solid/);
-  assert.match(
+  assert.doesNotMatch(
     parse(read("../src/layouts/full/vertical-header/VerticalHeader.vue"))
       .descriptor.styles.map((style) => style.content).join("\n"),
-    /\.top-header\.chat-mode-header\.chat-mode-header--dark \{\s*box-shadow: inset 0 -1px 0 /,
+    /\.top-header\.chat-mode-header[^{]*\{\s*box-shadow: inset 0 -1px 0 /,
   );
   // The corner mark belongs to the chat column (only while a panel is open),
   // not to the panel's button.
