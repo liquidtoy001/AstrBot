@@ -57,6 +57,10 @@
 
 - 本地运行环境下，写入和编辑文件工具的卡片显示改动预览（路径、增删行数、改动的那一段），并可撤销这一次改动；只有对话所属的用户、且文件仍是改动刚完成时的状态才能撤销，符号链接和被替换的文件会被拒绝，恢复采用原子替换。新增接口 `POST /api/v1/chat/file-changes/{change_id}/undo`（拒绝时返回 409）。删除对话或分支追问时清除其撤销记录。
 - In the local computer runtime, file write and edit tool cards show a preview of the change (path, lines added and removed, the changed region) and can undo that change. Only the owner of the conversation can undo, and only while the file is unchanged since; symbolic links and replaced files are refused, and the file is restored with an atomic replace. Adds `POST /api/v1/chat/file-changes/{change_id}/undo` (409 when refused). Deleting a conversation or thread removes its undo records.
+### ChatUI messages / ChatUI 消息
+
+- ChatUI 中用户自己的消息也显示复制按钮（此前只有机器人回复可以复制），复制消息中的文字，不含附件和引用；只有图片、文件或空白的消息不显示。
+- ChatUI: user messages now have a copy button too (previously only bot replies did). It copies the message text, without attachments or the quoted reply; a message with only an image, a file or whitespace has none.
 
 ### Plugin AI documentation / 插件 AI 文档
 
