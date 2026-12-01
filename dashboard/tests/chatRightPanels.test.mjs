@@ -125,7 +125,7 @@ test("expanded covers the chat area only and panels dock below the top bar", () 
   // not to the panel's button.
   assert.match(
     chat.styles.map((style) => style.content).join("\n"),
-    /\.chat-main\.has-side-panel::after \{[^}]*top: 0;[^}]*right: 0;[^}]*border-top: 7px solid[^}]*border-left: 7px solid transparent/,
+    /\.chat-main\.has-side-panel::after \{[^}]*top: 6px;[^}]*right: 6px;[^}]*border-left: 6px solid[^}]*border-block: 5px solid transparent;[^}]*pointer-events: none/,
   );
   assert.doesNotMatch(
     read("../src/layouts/full/vertical-header/VerticalHeader.vue"),
