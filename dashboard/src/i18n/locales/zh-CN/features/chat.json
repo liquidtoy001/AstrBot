@@ -496,11 +496,11 @@
     },
     "responsesApi": {
       "title": "该模型需要通过 Responses 接口使用工具",
-      "description": "请把该模型的提供商类型改为 OpenAI Responses，或为它关闭工具调用。"
+      "description": "请把该模型的提供商类型改为 OpenAI Responses，或在其模型能力中取消勾选「工具使用」。"
     },
     "modelNotFound": {
       "title": "找不到该模型",
-      "description": "请检查提供商配置中的模型名称，或选择其他模型。"
+      "description": "请检查提供商配置中的模型名称和 API 地址，或选择其他模型。"
     },
     "configureModels": "配置模型",
     "details": "查看详情"

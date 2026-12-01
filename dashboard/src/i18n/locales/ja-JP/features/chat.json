@@ -496,11 +496,11 @@
     },
     "responsesApi": {
       "title": "このモデルでツールを使うには Responses API が必要です",
-      "description": "このモデルのプロバイダー種別を OpenAI Responses に変更するか、ツール呼び出しをオフにしてください。"
+      "description": "このモデルのプロバイダー種別を OpenAI Responses に変更するか、モデル機能の「ツール使用」のチェックを外してください。"
     },
     "modelNotFound": {
       "title": "モデルが見つかりません",
-      "description": "プロバイダー設定のモデル名を確認するか、別のモデルを選択してください。"
+      "description": "プロバイダー設定のモデル名と API ベース URL を確認するか、別のモデルを選択してください。"
     },
     "configureModels": "モデルを設定",
     "details": "詳細を表示"

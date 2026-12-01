@@ -71,7 +71,7 @@ const category = computed(() => {
   }
   return "generic";
 });
-// Everything but a rate limit is fixed in the model configuration.
+// Of the provider failures, only a rate limit is not fixed in the model configuration.
 const configurationError = computed(() =>
   [
     "noModel",
