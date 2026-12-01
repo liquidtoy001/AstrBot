@@ -7,7 +7,11 @@ function mountLogo(animated, reduced) {
   const ChatUILogo = loadSource(
     new URL("../src/components/chat/ChatUILogo.vue", import.meta.url),
     {},
-    { window: { matchMedia: () => ({ matches: reduced }) } },
+    {
+      window: {
+        matchMedia: () => ({ matches: reduced, addEventListener() {} }),
+      },
+    },
     true,
   ).default;
   // Rendered from a parent so attribute fallthrough (the class) is exercised.

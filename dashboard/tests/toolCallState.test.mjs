@@ -100,9 +100,10 @@ test("the elapsed timer follows running, awaiting, interrupted and finished stat
     toolCall: call,
     initialExpanded: true,
   });
+  // A tag whose only child is its label holds the text on the element itself.
   const text = () =>
     h
-      .findAll((node) => node.type === "text")
+      .findAll((node) => node.type !== "comment" && node.text)
       .map((node) => node.text)
       .join(" ");
   try {
