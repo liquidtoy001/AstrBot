@@ -1,11 +1,11 @@
 <template>
   <div
     class="chat-error-card"
-    :class="{ 'is-warning': configurationError }"
+    :class="{ 'is-warning': needsConfiguration }"
     role="status"
   >
     <component
-      :is="configurationError ? TriangleAlert : CircleAlert"
+      :is="needsConfiguration ? TriangleAlert : CircleAlert"
       :size="19"
       class="error-icon"
       aria-hidden="true"
@@ -18,7 +18,7 @@
         {{ tm(`executionError.${category}.description`) }}
       </p>
       <v-btn
-        v-if="configurationError"
+        v-if="needsConfiguration"
         class="configure-button"
         size="small"
         variant="tonal"
@@ -51,6 +51,8 @@ const PROVIDER_FAILURES: Record<string, string> = {
 };
 
 const category = computed(() => {
+  // A speech or knowledge-base model failed; the reply went on without it.
+  if (props.code === "auxiliaryModelFailed") return "auxiliaryModel";
   if (props.code === "noProvider") return "noModel";
   if (
     [
@@ -80,6 +82,9 @@ const configurationError = computed(() =>
     "responsesApi",
     "modelNotFound",
   ].includes(category.value),
+);
+const needsConfiguration = computed(
+  () => configurationError.value || category.value === "auxiliaryModel",
 );
 </script>
 
