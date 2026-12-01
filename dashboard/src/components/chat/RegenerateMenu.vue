@@ -8,7 +8,22 @@
     @update:model-value="handleMenuToggle"
   >
     <template #activator="{ props: menuProps }">
-      <span>
+      <!-- A disabled button cannot take focus, so the span does instead
+           and carries the reason, for keyboard users to reach the hint. -->
+      <span
+        v-bind="
+          disabled
+            ? {
+                tabindex: 0,
+                role: 'button',
+                'aria-disabled': 'true',
+                'aria-label': unavailableReason
+                  ? `${tm('messageActions.retry.title')}: ${unavailableReason}`
+                  : tm('messageActions.retry.title'),
+              }
+            : {}
+        "
+      >
         <ActionTooltip
           :title="tm('messageActions.retry.title')"
           :description="

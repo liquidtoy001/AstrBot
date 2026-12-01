@@ -384,16 +384,26 @@
             <span v-if="isUserMessage(msg) && msg.created_at">{{
               formatTime(msg.created_at)
             }}</span>
-            <span v-if="canEditMessage(msg, msgIndex)">
+            <!-- A disabled button cannot take focus, so the span does instead
+                 and carries the reason, for keyboard users to reach the hint. -->
+            <span
+              v-if="canEditMessage(msg, msgIndex)"
+              v-bind="
+                msg.can_edit === false
+                  ? {
+                      tabindex: 0,
+                      role: 'button',
+                      'aria-disabled': 'true',
+                      'aria-label': `${tm('messageActions.edit.title')}: ${editUnavailableReason(msg)}`,
+                    }
+                  : {}
+              "
+            >
               <ActionTooltip
                 :title="tm('messageActions.edit.title')"
                 :description="
                   msg.can_edit === false
-                    ? tm(
-                        `history.${
-                          msg.edit_unavailable_reason || 'context_unavailable'
-                        }`,
-                      )
+                    ? editUnavailableReason(msg)
                     : tm('messageActions.edit.description')
                 "
               />
@@ -404,11 +414,7 @@
                 :disabled="msg.can_edit === false"
                 :aria-label="
                   msg.can_edit === false
-                    ? tm(
-                        `history.${
-                          msg.edit_unavailable_reason || 'context_unavailable'
-                        }`,
-                      )
+                    ? editUnavailableReason(msg)
                     : tm('history.edit')
                 "
                 @click="emit('openEdit', msg)"
@@ -440,7 +446,7 @@
               icon
               size="x-small"
               variant="text"
-              :aria-label="tm('messageActions.copy.title')"
+              :aria-label="tm('actions.copy')"
               @click="copyMessage(msgIndex)"
             >
               <Copy :size="14" :stroke-width="2" />
@@ -455,7 +461,13 @@
               transition="none"
             >
               <template #activator="{ props: statsProps }">
-                <v-btn v-bind="statsProps" icon size="x-small" variant="text">
+                <v-btn
+                  v-bind="statsProps"
+                  icon
+                  size="x-small"
+                  variant="text"
+                  :aria-label="tm('messageActions.stats.title')"
+                >
                   <Info :size="14" :stroke-width="2" />
                   <ActionTooltip
                     :title="tm('messageActions.stats.title')"
@@ -757,6 +769,10 @@ function isEditingMessage(message: ChatRecord) {
     message.id != null &&
     String(props.editingMessageId) === String(message.id)
   );
+}
+
+function editUnavailableReason(message: ChatRecord) {
+  return tm(`history.${message.edit_unavailable_reason || "context_unavailable"}`);
 }
 
 function canEditMessage(message: ChatRecord, _messageIndex: number) {
