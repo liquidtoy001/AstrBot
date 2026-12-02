@@ -287,6 +287,22 @@ Modify the `password` in the `dashboard` configuration in the data/cmd_config.js
 > [!TIP]
 > For more details, see [FAQ - Forgot Dashboard Password](../faq.md#forgot-dashboard-password).
 
+## Project instructions and memory (agent.md / memory.md)
+
+ChatUI projects and conversations can carry two texts. They apply to ChatUI only; the bot's behavior on QQ, Telegram and other platforms does not change.
+
+- **Project instructions (agent.md)**: standing instructions for the Agent, such as answer style, terms or things to watch for. Fill them in under **More settings** when creating or editing a project. Every conversation in the project reads them on each request (in the system prompt). A single conversation has no project instructions.
+- **Memory (memory.md)**: lasting notes the Agent keeps itself, such as decisions, your preferences or lasting facts. Conversations in a project share one **project memory**; a conversation outside any project has its own **conversation memory**. The Agent updates the memory with the built-in tool `astr_memory_write`, which needs no file tools and does not depend on the runtime or permission mode.
+
+To view or edit the memory:
+
+- Project memory: edit the project → **More settings** → **Project memory (memory.md)**.
+- Conversation memory: the pencil button on a conversation in the sidebar (**Edit Session Name**) → **Conversation memory (memory.md)**. A conversation in a project shows a note that it uses the project memory instead.
+
+Clear a text box and save to delete it. Instructions are limited to 8000 characters and memory to 4000.
+
+The memory is attached to the end of the current message on each request. It is not written to the conversation history and does not change the system prompt, so updating it does not invalidate the model's prompt cache. A conversation moved into a project uses the project memory; its own memory is kept and returns when it leaves the project. Deleting a project or conversation deletes its files. The files live under `data/chatui_memory/` in the data directory.
+
 ## ChatUI workbench
 
 The workbench button at the right of the ChatUI header opens a reading and visualization area. Click **+** in its tab bar to open **New workbench**, then choose a registered plugin view. A context-usage view can follow the active session; tools and plugin messages can also open file previews directly.
