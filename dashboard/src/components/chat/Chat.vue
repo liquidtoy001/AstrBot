@@ -105,6 +105,40 @@
           <span>{{ tm("actions.providerConfig") }}</span>
         </v-btn>
 
+        <!-- Which list the sidebar shows below: the bot's sessions or ChatUI's chats. -->
+        <template v-if="isSidebarCollapsed">
+          <button
+            v-for="tab in sidebarTabs"
+            :key="tab.key"
+            class="new-chat-btn icon-only chat-sidebar-rail-btn"
+            :class="{
+              'sidebar-workspace-btn--active':
+                sidebarTab === tab.key && !isProviderWorkspace,
+            }"
+            type="button"
+            :title="tm(`botSessions.tabs.${tab.key}`)"
+            @click="selectSidebarTab(tab.key)"
+          >
+            <component :is="tab.icon" :size="18" class="sidebar-action-icon" />
+          </button>
+        </template>
+        <v-btn
+          v-for="tab in sidebarTabs"
+          v-else
+          :key="tab.key"
+          class="new-chat-btn"
+          :class="{
+            'sidebar-workspace-btn--active':
+              sidebarTab === tab.key && !isProviderWorkspace,
+          }"
+          variant="text"
+          :aria-pressed="sidebarTab === tab.key"
+          @click="selectSidebarTab(tab.key)"
+        >
+          <component :is="tab.icon" :size="18" class="sidebar-action-icon mr-2" />
+          <span>{{ tm(`botSessions.tabs.${tab.key}`) }}</span>
+        </v-btn>
+
         <button
           v-if="isSidebarCollapsed"
           class="new-chat-btn icon-only chat-sidebar-rail-btn"
@@ -120,8 +154,15 @@
         </v-btn>
       </div>
 
+      <BotSessionList
+        v-if="!isSidebarCollapsed && sidebarTab === 'bots'"
+        :active-umo="selectedBotSession?.umo"
+        @select="selectBotSession"
+      />
+
       <div
         v-if="!isSidebarCollapsed"
+        v-show="sidebarTab === 'chats'"
         ref="sidebarContent"
         class="sidebar-content"
         @scroll.passive="loadMoreSessions"
@@ -321,6 +362,11 @@
           @session-created="handleOnboardingSessionCreated"
         />
       </section>
+
+      <BotSessionView
+        v-else-if="selectedBotSession"
+        :session="selectedBotSession"
+      />
 
       <ProjectView
         v-else-if="selectedProject"
@@ -675,7 +721,9 @@ import {
   ChevronLeft,
   ChevronDown,
   ChevronRight,
+  Bot,
   Box,
+  MessagesSquare,
   PanelLeft,
   PanelRightOpen,
   Pencil,
@@ -694,6 +742,10 @@ import ProjectView from "@/components/chat/ProjectView.vue";
 import ChatInput from "@/components/chat/ChatInput.vue";
 import ChatMessageList from "@/components/chat/ChatMessageList.vue";
 import ChatUILogo from "@/components/chat/ChatUILogo.vue";
+import BotSessionList, {
+  type BotSession,
+} from "@/components/chat/BotSessionList.vue";
+import BotSessionView from "@/components/chat/BotSessionView.vue";
 import type { RegenerateModelSelection } from "@/components/chat/RegenerateMenu.vue";
 import ChatLoadError from "@/components/chat/ChatLoadError.vue";
 import ThreadPanel from "@/components/chat/ThreadPanel.vue";
@@ -856,6 +908,38 @@ watch(sessionsExpanded, (expanded) => {
     preferences.global.sessionsExpanded = expanded;
   });
 });
+
+// Which list the sidebar shows: ChatUI's own conversations or the bot's
+// sessions on other platforms.
+const sidebarTab = ref<"chats" | "bots">(
+  chatPreferences().global.sidebarTab === "bots" ? "bots" : "chats",
+);
+
+watch(sidebarTab, (tab) => {
+  chatPreferences((preferences) => {
+    preferences.global.sidebarTab = tab;
+  });
+});
+
+const sidebarTabs = [
+  { key: "bots", icon: Bot },
+  { key: "chats", icon: MessagesSquare },
+] as const;
+
+// Choosing a list also leaves the model settings, which share these rows.
+// The collapsed rail has no room for the list, so the sidebar opens. Going
+// back to the chats from a bot session reopens what was open before it.
+function selectSidebarTab(tab: "chats" | "bots") {
+  sidebarTab.value = tab;
+  showChatWorkspace();
+  if (isSidebarCollapsed.value) customizer.SET_CHAT_SIDEBAR_COLLAPSED(false);
+  if (tab !== "chats" || !selectedBotSession.value) return;
+  selectedBotSession.value = null;
+  const previous = chatsBeforeBotSession;
+  chatsBeforeBotSession = null;
+  if (previous?.sessionId) void selectSession(previous.sessionId);
+  else if (previous?.projectId) void selectProject(previous.projectId);
+}
 
 const sidebarProjects = ref<InstanceType<typeof ProjectList> | null>(null);
 const sidebarProjectElement = computed<HTMLElement | null>(
@@ -1561,6 +1645,7 @@ function formatUsagePercent(value: number) {
 async function startNewChat() {
   showChatWorkspace();
   selectedProjectId.value = null;
+  selectedBotSession.value = null;
   replyTarget.value = null;
   newChat();
   await focusChatInput();
@@ -1587,6 +1672,41 @@ async function selectProject(projectId: string) {
   await loadProjectSessions(projectId);
   await focusChatInput();
 }
+
+// The bot session shown read-only in place of a conversation.
+const selectedBotSession = ref<BotSession | null>(null);
+// The conversation or project open before the first bot session was chosen.
+let chatsBeforeBotSession: { sessionId: string; projectId: string | null } | null =
+  null;
+
+async function selectBotSession(session: BotSession) {
+  if (!selectedBotSession.value) {
+    chatsBeforeBotSession = {
+      sessionId: currSessionId.value,
+      projectId: selectedProjectId.value,
+    };
+  }
+  showChatWorkspace();
+  selectedProjectId.value = null;
+  currSessionId.value = "";
+  replyTarget.value = null;
+  await router.push(basePath());
+  selectedBotSession.value = session;
+  // On phones the drawer closes as it does for a conversation, also when the
+  // route did not change (the drawer closes on route changes).
+  if (isMobile.value) mobileDrawer.SET(false);
+}
+
+// Opening a conversation, a project or the model settings leaves the bot session.
+watch(
+  () =>
+    Boolean(
+      currSessionId.value || selectedProjectId.value || isProviderWorkspace.value,
+    ),
+  (busy) => {
+    if (busy) selectedBotSession.value = null;
+  },
+);
 
 async function loadProjectSessions(projectId = selectedProjectId.value) {
   if (!projectId) {
