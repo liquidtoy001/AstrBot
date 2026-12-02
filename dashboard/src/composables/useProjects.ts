@@ -34,7 +34,9 @@ export function useProjects() {
         emoji?: string,
         description?: string,
         workspaceType: WorkspaceType = 'project',
-        workspacePath?: string
+        workspacePath?: string,
+        agentMd?: string,
+        memoryMd?: string
     ) {
         try {
             const res = await chatApi.createProject({
@@ -42,7 +44,9 @@ export function useProjects() {
                 emoji: emoji || '📁',
                 description,
                 workspace_type: workspaceType,
-                workspace_path: workspacePath
+                workspace_path: workspacePath,
+                agent_md: agentMd,
+                memory_md: memoryMd
             });
             if (res.data.status === 'ok') {
                 await getProjects();
@@ -61,7 +65,9 @@ export function useProjects() {
         emoji?: string,
         description?: string,
         workspaceType?: WorkspaceType,
-        workspacePath?: string
+        workspacePath?: string,
+        agentMd?: string,
+        memoryMd?: string
     ) {
         try {
             const res = await chatApi.updateProject(projectId, {
@@ -69,7 +75,9 @@ export function useProjects() {
                 emoji,
                 description,
                 workspace_type: workspaceType,
-                workspace_path: workspacePath
+                workspace_path: workspacePath,
+                agent_md: agentMd,
+                memory_md: memoryMd
             });
             if (res.data.status === 'ok') {
                 await getProjects();

@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from astrbot.core import logger, sp
+from astrbot.core import chatui_memory, logger, sp
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.db import BaseDatabase
 from astrbot.core.db.conversation import ContextUnavailableError
@@ -1589,6 +1589,7 @@ class ChatService:
             webchat_queue_mgr.remove_queues(session_id)
 
         await self.db.delete_platform_session(session_id)
+        chatui_memory.delete_dir(session_id=session_id)
         await asyncio.to_thread(
             view_store.delete_session, session.platform_id, session_id
         )
@@ -1875,6 +1876,12 @@ class ChatService:
                 "platform_id": session.platform_id,
                 "creator": session.creator,
                 "display_name": session.display_name,
+                # The conversation's own memory; a conversation in a project
+                # uses the project's memory instead.
+                "memory_md": chatui_memory.read_file(
+                    chatui_memory.memory_dir(session_id=session.session_id)
+                    / "memory.md"
+                ),
                 "is_group": session.is_group,
                 "created_at": to_utc_isoformat(session.created_at),
                 "updated_at": to_utc_isoformat(session.updated_at),
@@ -2242,17 +2249,46 @@ class ChatService:
         username: str,
         session_id: str,
         display_name,
+        memory_md: str | None = None,
     ) -> dict:
+        """Rename an owned session and replace its own memory.md.
+
+        Args:
+            username: Dashboard username or API key identity.
+            session_id: ChatUI session ID.
+            display_name: New display name, or None to keep it.
+            memory_md: New memory of the conversation, an empty string to
+                clear it, or None to keep it.
+
+        Returns:
+            An empty dict.
+
+        Raises:
+            ChatServiceError: If the session is inaccessible or the memory is
+                too long.
+        """
         session = await self.db.get_platform_session_by_id(session_id)
         if not session:
             raise ChatServiceError(f"Session {session_id} not found")
         if session.creator != username:
             raise ChatServiceError("Permission denied")
+        if (
+            memory_md is not None
+            and len(memory_md.strip()) > chatui_memory.MEMORY_MD_MAX_CHARS
+        ):
+            raise ChatServiceError(
+                f"memory.md is longer than {chatui_memory.MEMORY_MD_MAX_CHARS} characters"
+            )
 
         await self.db.update_platform_session(
             session_id=session_id,
             display_name=display_name,
         )
+        if memory_md is not None:
+            chatui_memory.write_file(
+                chatui_memory.memory_dir(session_id=session_id) / "memory.md",
+                memory_md,
+            )
         return {}
 
     async def update_session_display_name_from_dashboard_payload(

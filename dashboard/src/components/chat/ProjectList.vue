@@ -170,6 +170,8 @@ export interface Project {
   workspace_type?: "session" | "project" | "custom";
   workspace_path?: string | null;
   resolved_workspace_path?: string | null;
+  agent_md?: string;
+  memory_md?: string;
   created_at: string;
   updated_at: string;
 }

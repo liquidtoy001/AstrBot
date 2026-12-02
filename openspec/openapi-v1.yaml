@@ -6472,6 +6472,9 @@ components:
       properties:
         display_name:
           type: string
+        memory_md:
+          type: string
+          description: Memory (memory.md) of this ChatUI conversation; an empty string clears it. Used only while the conversation is in no project.
       additionalProperties: false
 
     ChatMessagePatchRequest:
@@ -6558,6 +6561,12 @@ components:
         workspace_path:
           type: string
           description: Dashboard-only custom workspace path. API key callers cannot set this field.
+        agent_md:
+          type: string
+          description: Project instructions (agent.md) added to the system prompt of every conversation in the project; an empty string clears them.
+        memory_md:
+          type: string
+          description: Memory (memory.md) shared by the conversations in the project; an empty string clears it.
       additionalProperties: false
 
     MessagePart:

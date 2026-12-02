@@ -132,6 +132,20 @@ class ChatProjectRequest(OpenModel):
         default=None,
         description="Dashboard-only custom workspace path.",
     )
+    agent_md: str | None = Field(
+        default=None,
+        description=(
+            "Project instructions (agent.md) added to the system prompt of "
+            "every conversation in the project; an empty string clears them."
+        ),
+    )
+    memory_md: str | None = Field(
+        default=None,
+        description=(
+            "Memory (memory.md) shared by the conversations in the project; "
+            "an empty string clears it."
+        ),
+    )
 
 
 class ChatProjectSessionRequest(OpenModel):
@@ -145,6 +159,13 @@ class ChatSessionBatchDeleteRequest(OpenModel):
 
 class ChatSessionPatchRequest(OpenModel):
     display_name: str | None = None
+    memory_md: str | None = Field(
+        default=None,
+        description=(
+            "Memory (memory.md) of this ChatUI conversation; an empty string "
+            "clears it. Used only while the conversation is in no project."
+        ),
+    )
 
 
 class ChatMessagePatchRequest(OpenModel):

@@ -127,6 +127,14 @@ export type ChatProjectRequest = {
      * Dashboard-only custom workspace path. API key callers cannot set this field.
      */
     workspace_path?: string;
+    /**
+     * Project instructions (agent.md) added to the system prompt of every conversation in the project; an empty string clears them.
+     */
+    agent_md?: string;
+    /**
+     * Memory (memory.md) shared by the conversations in the project; an empty string clears it.
+     */
+    memory_md?: string;
 };
 
 /**
@@ -183,6 +191,10 @@ export type ChatSessionBatchDeleteRequest = {
 
 export type ChatSessionPatchRequest = {
     display_name?: string;
+    /**
+     * Memory (memory.md) of this ChatUI conversation; an empty string clears it. Used only while the conversation is in no project.
+     */
+    memory_md?: string;
 };
 
 export type ChatThreadCreateRequest = {

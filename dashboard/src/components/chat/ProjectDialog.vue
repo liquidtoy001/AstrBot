@@ -96,14 +96,35 @@
                             aria-hidden="true"
                         >mdi-chevron-down</v-icon>
                     </button>
-                    <textarea
-                        v-if="moreSettingsOpen"
-                        v-model="form.description"
-                        class="project-description-input"
-                        :placeholder="tm('project.description')"
-                        :aria-label="tm('project.description')"
-                        rows="3"
-                    />
+                    <template v-if="moreSettingsOpen">
+                        <textarea
+                            v-model="form.description"
+                            class="project-description-input"
+                            :placeholder="tm('project.description')"
+                            :aria-label="tm('project.description')"
+                            rows="3"
+                        />
+                        <label class="field-label project-file-label" for="project-agent-md">
+                            {{ tm('project.agentMd') }}
+                        </label>
+                        <textarea
+                            id="project-agent-md"
+                            v-model="form.agent_md"
+                            class="project-description-input"
+                            :placeholder="tm('project.agentMdHint')"
+                            rows="4"
+                        />
+                        <label class="field-label project-file-label" for="project-memory-md">
+                            {{ tm('project.memoryMd') }}
+                        </label>
+                        <textarea
+                            id="project-memory-md"
+                            v-model="form.memory_md"
+                            class="project-description-input"
+                            :placeholder="tm('project.memoryMdHint')"
+                            rows="4"
+                        />
+                    </template>
                 </div>
 
                 <v-alert
@@ -150,6 +171,10 @@ export interface Project {
     workspace_type?: WorkspaceType;
     workspace_path?: string | null;
     resolved_workspace_path?: string | null;
+    // Project instructions written by the user.
+    agent_md?: string;
+    // Memory the model keeps for all conversations in the project.
+    memory_md?: string;
     created_at: string;
     updated_at: string;
 }
@@ -160,6 +185,8 @@ export interface ProjectFormData {
     description: string;
     workspace_type: WorkspaceType;
     workspace_path: string;
+    agent_md: string;
+    memory_md: string;
 }
 
 interface Props {
@@ -194,7 +221,9 @@ const form = ref<ProjectFormData>({
     title: '',
     description: '',
     workspace_type: 'project',
-    workspace_path: ''
+    workspace_path: '',
+    agent_md: '',
+    memory_md: ''
 });
 const workspaceTypeItems = computed<{ label: string; value: WorkspaceType }[]>(() => [
     { label: tm('project.workspace.project'), value: 'project' },
@@ -230,7 +259,9 @@ watch(() => props.modelValue, async (newVal) => {
                 title: props.project.title,
                 description: props.project.description || '',
                 workspace_type: props.project.workspace_type || 'session',
-                workspace_path: props.project.workspace_path || ''
+                workspace_path: props.project.workspace_path || '',
+                agent_md: props.project.agent_md || '',
+                memory_md: props.project.memory_md || ''
             };
         } else {
             isEditing.value = false;
@@ -239,7 +270,9 @@ watch(() => props.modelValue, async (newVal) => {
                 title: '',
                 description: '',
                 workspace_type: 'project',
-                workspace_path: ''
+                workspace_path: '',
+                agent_md: '',
+                memory_md: ''
             };
         }
 
@@ -542,6 +575,14 @@ function handleSave() {
     outline: none;
     resize: vertical;
     transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.project-file-label {
+    margin: 12px 0 0;
+}
+
+.project-file-label + .project-description-input {
+    margin-top: 6px;
 }
 
 .project-description-input:focus {

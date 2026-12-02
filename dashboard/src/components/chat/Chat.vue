@@ -596,6 +596,32 @@
             autofocus
             @keydown.enter="saveSessionTitleDialog"
           />
+          <!-- A conversation in a project uses the project's memory instead. -->
+          <p v-if="refreshProjectSessionsAfterTitleSave" class="session-memory-note">
+            {{ tm("conversation.projectMemoryNote") }}
+          </p>
+          <v-textarea
+            v-else
+            v-model="sessionMemoryDraft"
+            class="mt-4"
+            :label="tm('conversation.memoryMd')"
+            :hint="tm('conversation.memoryMdHint')"
+            :loading="loadingSessionMemory"
+            variant="outlined"
+            density="comfortable"
+            rows="4"
+            auto-grow
+            persistent-hint
+          />
+          <v-alert
+            v-if="sessionTitleError"
+            class="mt-3"
+            type="error"
+            variant="tonal"
+            density="compact"
+          >
+            {{ sessionTitleError }}
+          </v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -836,6 +862,11 @@ const sessionTitleDraft = ref("");
 const editingSessionTitleId = ref("");
 const refreshProjectSessionsAfterTitleSave = ref(false);
 const savingSessionTitle = ref(false);
+// The memory of the conversation being edited, as loaded and as edited.
+const sessionMemoryDraft = ref("");
+const sessionMemoryLoaded = ref("");
+const loadingSessionMemory = ref(false);
+const sessionTitleError = ref("");
 const messageEditDraft = ref("");
 const editingMessage = ref<ChatRecord | null>(null);
 const savingMessageEdit = ref(false);
@@ -1572,7 +1603,14 @@ function openCreateProjectDialog() {
   projectDialogOpen.value = true;
 }
 
-function openEditProjectDialog(project: Project) {
+async function openEditProjectDialog(project: Project) {
+  // The model may have updated the memory since the list was loaded.
+  try {
+    const response = await chatApi.getProject(project.project_id);
+    if (response.data.status === "ok") project = response.data.data;
+  } catch (error) {
+    console.error("Failed to refresh the project:", error);
+  }
   editingProject.value = project;
   projectDialogError.value = "";
   projectDialogOpen.value = true;
@@ -1642,7 +1680,23 @@ function openSessionTitleDialog(
   editingSessionTitleId.value = sessionId;
   sessionTitleDraft.value = title;
   refreshProjectSessionsAfterTitleSave.value = refreshProjectSessions;
+  sessionMemoryDraft.value = "";
+  sessionMemoryLoaded.value = "";
+  sessionTitleError.value = "";
   sessionTitleDialogOpen.value = true;
+  if (refreshProjectSessions) return;
+  loadingSessionMemory.value = true;
+  chatApi
+    .getSession(sessionId, { page: 1, page_size: 1 })
+    .then((response) => {
+      if (editingSessionTitleId.value !== sessionId) return;
+      sessionMemoryLoaded.value = response.data.data?.session?.memory_md || "";
+      sessionMemoryDraft.value = sessionMemoryLoaded.value;
+    })
+    .catch((error) => console.error("Failed to load the memory:", error))
+    .finally(() => {
+      loadingSessionMemory.value = false;
+    });
 }
 
 async function saveSessionTitleDialog() {
@@ -1652,9 +1706,17 @@ async function saveSessionTitleDialog() {
   try {
     const sessionId = editingSessionTitleId.value;
     const displayName = sessionTitleDraft.value.trim();
-    await chatApi.updateSession(sessionId, {
+    const memory = (sessionMemoryDraft.value || "").trim();
+    const response = await chatApi.updateSession(sessionId, {
       display_name: displayName,
+      // Sent only when edited, so a rename never overwrites the memory.
+      ...(memory !== sessionMemoryLoaded.value.trim() ? { memory_md: memory } : {}),
     });
+    if (response?.data?.status && response.data.status !== "ok") {
+      sessionTitleError.value =
+        response.data.message || tm("conversation.updateFailed");
+      return;
+    }
     updateSessionTitle(sessionId, displayName);
     if (sessionDetails[sessionId]) {
       sessionDetails[sessionId].display_name = displayName;
@@ -1734,6 +1796,14 @@ async function saveProject(formData: ProjectFormData, projectId?: string) {
         formData.description,
         formData.workspace_type,
         formData.workspace_path,
+        // Sent only when edited, so saving other fields keeps what the
+        // model wrote in the meantime.
+        formData.agent_md !== (editingProject.value?.agent_md || "")
+          ? formData.agent_md
+          : undefined,
+        formData.memory_md !== (editingProject.value?.memory_md || "")
+          ? formData.memory_md
+          : undefined,
       );
     } else {
       await createProject(
@@ -1742,6 +1812,8 @@ async function saveProject(formData: ProjectFormData, projectId?: string) {
         formData.description,
         formData.workspace_type,
         formData.workspace_path,
+        formData.agent_md,
+        formData.memory_md,
       );
     }
     projectDialogOpen.value = false;
@@ -3303,5 +3375,11 @@ kbd {
   .project-composer-shell {
     padding: 0;
   }
+}
+
+.session-memory-note {
+  margin-top: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.62);
+  font-size: 0.82rem;
 }
 </style>

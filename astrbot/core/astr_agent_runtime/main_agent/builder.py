@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from astrbot.core import logger
+from astrbot.core import chatui_memory, logger
 from astrbot.core.agent.tool import ToolSet
 from astrbot.core.agent_input import CollectedInput
 from astrbot.core.astr_agent_runtime.context import (
@@ -145,6 +145,10 @@ async def build_main_agent(
 
     # Add session context before capability instructions.
     await workspace.apply_workspace_instructions(event, req, plugin_context)
+    # ChatUI only: project instructions, memory and the memory tool.
+    await chatui_memory.apply_chatui_memory(
+        event, req, getattr(plugin_context, "_db", None)
+    )
     await knowledge_base.apply_knowledge_base(event, req, plugin_context, config)
 
     # Session plugin filtering precedes builtins, which have their own settings.
