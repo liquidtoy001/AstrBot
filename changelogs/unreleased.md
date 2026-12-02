@@ -76,6 +76,13 @@
 - `chat_workbench` + `launcher=True` → `chat_workbench_with_launcher`：同一视图既能由消息或工具打开，也能从工作台「＋」打开。只由插件打开的视图继续使用 `chat_workbench`。
 - Replace `chat_workbench` + `launcher=True` with `chat_workbench_with_launcher` for views that can open from messages/tools and from **+**. Keep `chat_workbench` for plugin-opened views without a launcher entry.
 
+### ChatUI bot sessions / ChatUI 机器人会话
+
+- ChatUI 侧边栏在「模型配置」和「创建对话」之间新增「机器人会话」和「聊天对话」两行，决定下方列出哪一类；侧边栏收起时只显示图标，点击会展开侧边栏。原来的侧边栏内容在「聊天对话」下。
+- The ChatUI sidebar gains **Bot sessions** and **Chats** rows between **Model Configuration** and **New Chat**; they choose what is listed below. On the collapsed rail they show icons only and expand the sidebar when chosen. The previous sidebar content is under **Chats**.
+- 「机器人会话」按私聊、群聊和其他列出机器人在其他平台上的会话。点开后只读显示该会话的模型上下文（不是完整聊天记录），不能发送消息；打开时停在最新消息，记录很长时先显示最近 200 条，可点「显示更早的 N 条」继续加载。机器人不知道名字的会话显示会话号。再点「聊天对话」回到之前打开的对话或项目。
+- **Bot sessions** lists the bot's sessions on other platforms under private chats, group chats and other. Opening one shows that session's model context read-only (not the full chat log), and nothing can be sent from there. It opens at the latest message; a long record shows the latest 200 messages first, with **Show N earlier messages** to load more. A session the bot knows no name for is shown by its session number. Choosing **Chats** again returns to the conversation or project that was open before.
+
 ### ChatUI appearance / ChatUI 外观
 
 - 桌面端可以拖动 ChatUI 侧边栏的右边缘调整宽度（200–480 px，默认 245 px），双击恢复默认；宽度保存在当前浏览器的 ChatUI 偏好中。

@@ -104,6 +104,23 @@ To return to the model configured in the selected profile, open the model select
 > [!NOTE]
 > To keep message delivery ordered, keep only one ChatUI page open for the same browser session. If you open chat in multiple tabs, the system may ask you to reconnect.
 
+### Viewing bot sessions (read-only)
+
+The buttons at the top of the sidebar are, in order, **Model Configuration**, **Bot sessions**, **Chats** and **New Chat**. **Bot sessions** and **Chats** choose what is listed below, and the chosen one is highlighted. With the sidebar collapsed the four buttons show icons only, and choosing **Bot sessions** or **Chats** expands the sidebar.
+
+- **Chats**: the previous content, that is the projects and recent conversations you created in ChatUI.
+- **Bot sessions**: the bot's sessions on other platforms (QQ, Telegram and so on), in three groups, **Private chats**, **Group chats** and **Other**, ordered by latest activity, with the platform ID after each name.
+
+Opening a bot session shows its conversation on the right, for viewing only:
+
+- It shows the context the model sees in that session, not the full chat log. Earlier messages are missing after the context was compacted or reset, and messages that did not wake the bot are not included.
+- When a session has several conversations, the most recently active one is shown; switch with the select box above the messages.
+- It opens at the latest message. A long record shows the latest 200 messages first; choose **Show N earlier messages** above them to load more.
+- A session the bot knows no name for is shown by its session number (group or user number).
+- You cannot send messages from here, nor edit or delete. To change the title or persona, or to delete, keep using **Data & Logs → Conversations**.
+- Bot sessions cannot be put into a project.
+- Choosing **Chats** again reopens the conversation or project that was open before the first bot session.
+
 ## Visual Configuration
 
 Select `Config` in the sidebar, then choose the profile to edit from the selector at the top. Sections appear in this order: `AI`, `Platforms & Messages`, `Access Control`, `Plugin`, and `Ext.`. Use the search control at the top to find a setting. The profile selector, search button, and section navigation stay fixed while only the configuration pane on the right scrolls.
