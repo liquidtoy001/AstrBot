@@ -19,7 +19,7 @@
         size="x-small"
         variant="text"
         class="session-action-btn"
-        :title="tm('conversation.editDisplayName')"
+        :title="tm('conversation.edit')"
         @click="emit('edit')"
       >
         <Pencil :size="15" />

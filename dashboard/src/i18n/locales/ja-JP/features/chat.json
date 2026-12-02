@@ -128,7 +128,14 @@
     "displayNameUpdateFailed": "セッション名の更新に失敗しました",
     "pinned": "ピン留め",
     "pinFailed": "ピン留めを保存できませんでした",
-    "confirmDelete": "「{name}」を削除しますか？この操作は元に戻せません。"
+    "confirmDelete": "「{name}」を削除しますか？この操作は元に戻せません。",
+    "edit": "会話を編集",
+    "project": "プロジェクト",
+    "noProject": "プロジェクトなし",
+    "updateFailed": "会話設定の保存に失敗しました",
+    "moveFailed": "会話の移動に失敗しました",
+    "movedToProject": "プロジェクト「{title}」に移動しました",
+    "movedOutOfProject": "プロジェクトから外しました"
   },
   "modes": {
     "darkMode": "ダークモードに切り替え",

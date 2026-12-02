@@ -141,8 +141,12 @@
             "
             :running="isSessionRunning(session.session_id)"
             :note="session.project_title || ''"
+            draggable="true"
+            @dragstart="
+              $event.dataTransfer?.setData(SESSION_DRAG_TYPE, session.session_id)
+            "
             @select="selectSession(session.session_id)"
-            @edit="editSidebarSessionTitle(session)"
+            @edit="openSessionEditDialog(session.session_id)"
             @delete="deleteSidebarSession(session)"
             @menu="openSessionMenu($event, session)"
           />
@@ -162,16 +166,30 @@
           @toggle-project="handleProjectToggle"
           @select-project="selectProject"
           @select-session="selectProjectSession"
-          @edit-session-title="editProjectSessionTitle"
+          @edit-session-title="openSessionEditDialog"
           @delete-session="deleteProjectSession"
           @pin-project="toggleProjectPin"
           @session-menu="
             (event, session, projectId) =>
               openSessionMenu(event, { ...session, project_id: projectId })
           "
+          @move-session="moveSessionToProject"
         />
 
-        <section class="sidebar-section session-list">
+        <!-- Dropping a project's conversation here takes it out of the project. -->
+        <section
+          class="sidebar-section session-list"
+          @dragover="
+            $event.dataTransfer?.types.includes(SESSION_DRAG_TYPE) &&
+            $event.preventDefault()
+          "
+          @drop.prevent="
+            moveSessionToProject(
+              $event.dataTransfer?.getData(SESSION_DRAG_TYPE) || '',
+              null,
+            )
+          "
+        >
           <div class="sidebar-section-header">
             <button
               type="button"
@@ -200,8 +218,12 @@
               currSessionId === session.session_id
             "
             :running="isSessionRunning(session.session_id)"
+            draggable="true"
+            @dragstart="
+              $event.dataTransfer?.setData(SESSION_DRAG_TYPE, session.session_id)
+            "
             @select="selectSession(session.session_id)"
-            @edit="editSidebarSessionTitle(session)"
+            @edit="openSessionEditDialog(session.session_id)"
             @delete="deleteSidebarSession(session)"
             @menu="openSessionMenu($event, session)"
           />
@@ -328,7 +350,7 @@
         :project="selectedProject"
         :sessions="projectSessions"
         @select-session="selectProjectSession"
-        @edit-session-title="editProjectSessionTitle"
+        @edit-session-title="openSessionEditDialog"
         @delete-session="deleteProjectSession"
       >
         <section class="project-composer-shell">
@@ -582,38 +604,14 @@
       :saving="savingProject"
       @save="saveProject"
     />
-    <v-dialog v-model="sessionTitleDialogOpen" max-width="420">
-      <v-card>
-        <v-card-title class="text-h3 pa-4 pb-0 pl-6">
-          {{ tm("conversation.editDisplayName") }}
-        </v-card-title>
-        <v-card-text>
-          <v-text-field
-            v-model="sessionTitleDraft"
-            :label="tm('conversation.displayName')"
-            variant="outlined"
-            density="comfortable"
-            hide-details
-            autofocus
-            @keydown.enter="saveSessionTitleDialog"
-          />
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="sessionTitleDialogOpen = false">
-            {{ t("core.common.cancel") }}
-          </v-btn>
-          <v-btn
-            color="primary"
-            variant="tonal"
-            :loading="savingSessionTitle"
-            @click="saveSessionTitleDialog"
-          >
-            {{ t("core.common.save") }}
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <SessionEditDialog
+      v-model="sessionEditOpen"
+      :session="editingSession"
+      :projects="projects"
+      :saving="savingSession"
+      :error-message="sessionEditError"
+      @save="saveSessionEdit"
+    />
     <ThreadPanel
       v-model="threadPanelOpen"
       :thread="activeThread"
@@ -702,6 +700,9 @@ import ChatUILogo from "@/components/chat/ChatUILogo.vue";
 import type { RegenerateModelSelection } from "@/components/chat/RegenerateMenu.vue";
 import ChatLoadError from "@/components/chat/ChatLoadError.vue";
 import ThreadPanel from "@/components/chat/ThreadPanel.vue";
+import SessionEditDialog, {
+  type SessionEditData,
+} from "@/components/chat/SessionEditDialog.vue";
 import ChatWorkbench from "@/components/chat/ChatWorkbench.vue";
 import { workbenchChatKey } from "@/utils/chatViews";
 import { chatPreferences } from "@/utils/chatPreferences";
@@ -718,7 +719,7 @@ import {
 } from "@/composables/useMessages";
 import { useMediaHandling } from "@/composables/useMediaHandling";
 import { useChatVoice } from "@/composables/useChatVoice";
-import { useProjects } from "@/composables/useProjects";
+import { SESSION_DRAG_TYPE, useProjects } from "@/composables/useProjects";
 import { useDragUpload } from "@/composables/useDragUpload";
 import { useProviderModelSelection } from "@/composables/useProviderModelSelection";
 import { useChatHeaderStore } from "@/stores/chatHeader";
@@ -790,6 +791,7 @@ const {
   deleteProject: deleteProjectById,
   setProjectPinned,
   addSessionToProject,
+  removeSessionFromProject,
   getProjectSessions,
 } = useProjects();
 
@@ -837,11 +839,11 @@ const projectDialogOpen = ref(false);
 const editingProject = ref<Project | null>(null);
 const projectDialogError = ref("");
 const savingProject = ref(false);
-const sessionTitleDialogOpen = ref(false);
-const sessionTitleDraft = ref("");
-const editingSessionTitleId = ref("");
-const refreshProjectSessionsAfterTitleSave = ref(false);
-const savingSessionTitle = ref(false);
+const sessionEditOpen = ref(false);
+const editingSessionId = ref("");
+const editingSession = ref<SessionEditData | null>(null);
+const sessionEditError = ref("");
+const savingSession = ref(false);
 const messageEditDraft = ref("");
 const editingMessage = ref<ChatRecord | null>(null);
 const savingMessageEdit = ref(false);
@@ -1288,18 +1290,17 @@ watch(
 
 watch(
   () => chatHeader.renameRequest,
-  (request) => {
+  async (request) => {
     if (!request) return;
     chatHeader.renameRequest = null;
-    // Save the header's in-place edit through the rename dialog's save path,
-    // for the conversation that was open when editing started.
-    editingSessionTitleId.value = request.sessionId;
-    sessionTitleDraft.value = request.title;
-    refreshProjectSessionsAfterTitleSave.value = false;
-    saveSessionTitleDialog().catch((error) => {
-      console.error("Failed to rename the conversation:", error);
-      toast.error(tm("conversation.displayNameUpdateFailed"));
-    });
+    // Save the header's in-place edit through the edit dialog's save path, for
+    // the conversation that was open when editing started. Only the name
+    // changes, and the dialog itself stays closed.
+    openSessionEditDialog(request.sessionId);
+    sessionEditOpen.value = false;
+    if (!editingSession.value) return;
+    await saveSessionEdit({ ...editingSession.value, display_name: request.title });
+    if (sessionEditError.value) toast.error(sessionEditError.value);
   },
 );
 
@@ -1653,65 +1654,129 @@ async function handleDeleteProject(projectId: string) {
     selectedProjectId.value = null;
     projectSessions.value = [];
   }
+  // Its conversations are kept and now belong to no project.
+  for (const [sessionId, project] of Object.entries(sessionProjects)) {
+    if (project?.project_id === projectId) sessionProjects[sessionId] = null;
+  }
+  await getSessions();
 }
 
-function openSessionTitleDialog(
-  sessionId: string,
-  title: string,
-  refreshProjectSessions = false,
-) {
-  editingSessionTitleId.value = sessionId;
-  sessionTitleDraft.value = title;
-  refreshProjectSessionsAfterTitleSave.value = refreshProjectSessions;
-  sessionTitleDialogOpen.value = true;
+function openSessionEditDialog(sessionId: string) {
+  const session = [
+    ...sessions.value,
+    ...Object.values(projectSessionsById.value).flat(),
+    ...Object.values(sessionDetails),
+  ].find((item) => item.session_id === sessionId);
+  editingSessionId.value = sessionId;
+  editingSession.value = {
+    display_name: session?.display_name || "",
+    project_id: sessionProjectId(sessionId),
+  };
+  sessionEditError.value = "";
+  sessionEditOpen.value = true;
 }
 
-async function saveSessionTitleDialog() {
-  if (!editingSessionTitleId.value) return;
+async function saveSessionEdit(data: SessionEditData) {
+  const sessionId = editingSessionId.value;
+  const before = editingSession.value;
+  if (!sessionId || !before) return;
 
-  savingSessionTitle.value = true;
+  savingSession.value = true;
+  sessionEditError.value = "";
   try {
-    const sessionId = editingSessionTitleId.value;
-    const displayName = sessionTitleDraft.value.trim();
-    await chatApi.updateSession(sessionId, {
-      display_name: displayName,
-    });
-    updateSessionTitle(sessionId, displayName);
-    if (sessionDetails[sessionId]) {
-      sessionDetails[sessionId].display_name = displayName;
-    }
-    const projectSession = projectSessions.value.find(
-      (session) => session.session_id === sessionId,
-    );
-    if (projectSession) {
-      projectSession.display_name = displayName;
-    }
-    Object.values(projectSessionsById.value).forEach((projectSessionList) => {
-      const cachedProjectSession = projectSessionList.find(
-        (session) => session.session_id === sessionId,
-      );
-      if (cachedProjectSession) {
-        cachedProjectSession.display_name = displayName;
+    // Saving the name counts as activity, so an unchanged name is not saved.
+    const renamed = data.display_name !== before.display_name;
+    if (renamed) {
+      const response = await chatApi.updateSession(sessionId, {
+        display_name: data.display_name,
+      });
+      if (response.data?.status === "error") {
+        sessionEditError.value =
+          response.data.message || tm("conversation.updateFailed");
+        return;
       }
-    });
-    if (refreshProjectSessionsAfterTitleSave.value) {
-      await loadProjectSessions();
-    } else {
+      for (const session of [
+        ...sessions.value,
+        ...projectSessions.value,
+        ...Object.values(projectSessionsById.value).flat(),
+        ...Object.values(sessionDetails),
+      ]) {
+        if (session.session_id === sessionId) {
+          session.display_name = data.display_name;
+        }
+      }
+    }
+    if (data.project_id !== before.project_id) {
+      if (!(await moveSessionToProject(sessionId, data.project_id || null))) {
+        // The name is saved; keep the dialog open on the new state.
+        editingSession.value = { ...data, project_id: before.project_id };
+        return;
+      }
+    } else if (renamed && before.project_id) {
+      await loadProjectSessions(before.project_id);
+    } else if (renamed) {
       await getSessions();
     }
-    sessionTitleDialogOpen.value = false;
+    sessionEditOpen.value = false;
+  } catch (error) {
+    sessionEditError.value = tm("conversation.updateFailed");
+    console.error("Failed to update session:", error);
   } finally {
-    savingSessionTitle.value = false;
+    savingSession.value = false;
   }
 }
 
-function editSidebarSessionTitle(session: SidebarSession) {
-  // A conversation in a project is also listed there, so refresh that list.
-  openSessionTitleDialog(
-    session.session_id,
-    session.display_name || "",
-    Boolean(session.project_id),
+/** The project a conversation belongs to, or an empty string. */
+function sessionProjectId(sessionId: string) {
+  return (
+    sessionProjects[sessionId]?.project_id ||
+    // A pinned conversation in the sidebar carries its project.
+    sessions.value.find((session) => session.session_id === sessionId)
+      ?.project_id ||
+    Object.keys(projectSessionsById.value).find((projectId) =>
+      projectSessionsById.value[projectId].some(
+        (session) => session.session_id === sessionId,
+      ),
+    ) ||
+    ""
   );
+}
+
+/** Move a conversation into a project, or out of its project with null. */
+async function moveSessionToProject(
+  sessionId: string,
+  projectId: string | null,
+) {
+  const sourceId = sessionProjectId(sessionId);
+  if (!sessionId || (projectId || "") === sourceId) return true;
+
+  const moved = projectId
+    ? await addSessionToProject(sessionId, projectId)
+    : await removeSessionFromProject(sessionId);
+  if (!moved) {
+    toast.error(tm("conversation.moveFailed"));
+    return false;
+  }
+  const project = projects.value.find((item) => item.project_id === projectId);
+  sessionProjects[sessionId] = project
+    ? {
+        project_id: project.project_id,
+        title: project.title,
+        emoji: project.emoji,
+      }
+    : null;
+  await Promise.all([
+    getSessions(),
+    ...[sourceId, projectId]
+      .filter((id): id is string => Boolean(id))
+      .map((id) => loadProjectSessions(id)),
+  ]);
+  toast.success(
+    project
+      ? tm("conversation.movedToProject", { title: project.title })
+      : tm("conversation.movedOutOfProject"),
+  );
+  return true;
 }
 
 async function deleteSidebarSession(session: SidebarSession) {
@@ -1762,7 +1827,7 @@ const sessionMenuItems = computed(() => {
   const session = menuSession.value;
   if (!session) return [];
   return [
-    { key: "edit", title: tm("conversation.editDisplayName"), icon: Pencil },
+    { key: "edit", title: tm("conversation.edit"), icon: Pencil },
     {
       key: "pin",
       title: tm(session.pinned ? "actions.unpin" : "actions.pin"),
@@ -1786,7 +1851,7 @@ function openSessionMenu(event: MouseEvent, session: SidebarSession) {
 async function handleSessionMenu(key: string) {
   const session = menuSession.value;
   if (!session) return;
-  if (key === "edit") editSidebarSessionTitle(session);
+  if (key === "edit") openSessionEditDialog(session.session_id);
   if (key === "pin") await toggleSessionPin(session);
   if (key === "delete") await deleteSidebarSession(session);
 }
@@ -1794,10 +1859,6 @@ async function handleSessionMenu(key: string) {
 async function selectProjectSession(sessionId: string) {
   selectedProjectId.value = null;
   await selectSession(sessionId);
-}
-
-async function editProjectSessionTitle(sessionId: string, title: string) {
-  openSessionTitleDialog(sessionId, title, true);
 }
 
 async function deleteProjectSession(

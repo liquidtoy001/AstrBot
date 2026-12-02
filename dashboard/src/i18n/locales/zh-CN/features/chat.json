@@ -128,7 +128,14 @@
     "displayNameUpdateFailed": "更新会话名称失败",
     "pinned": "置顶",
     "pinFailed": "置顶保存失败",
-    "confirmDelete": "确定要删除“{name}”吗？此操作无法撤销。"
+    "confirmDelete": "确定要删除“{name}”吗？此操作无法撤销。",
+    "edit": "编辑对话",
+    "project": "所属项目",
+    "noProject": "不属于任何项目",
+    "updateFailed": "保存对话设置失败",
+    "moveFailed": "移动对话失败",
+    "movedToProject": "已移动到项目“{title}”",
+    "movedOutOfProject": "已移出项目"
   },
   "modes": {
     "darkMode": "切换到夜间模式",
