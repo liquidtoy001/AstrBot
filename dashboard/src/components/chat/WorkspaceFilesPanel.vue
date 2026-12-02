@@ -119,6 +119,17 @@
           </div>
           <div class="workspace-preview-actions">
             <v-btn
+              v-if="canQuotePreview"
+              size="small"
+              variant="tonal"
+              class="workspace-quote-btn"
+              @mousedown.prevent
+              @click="quotePreview"
+            >
+              <Quote :size="14" class="mr-1" />
+              {{ quoteLabel }}
+            </v-btn>
+            <v-btn
               icon
               size="x-small"
               variant="text"
@@ -156,11 +167,13 @@
         </div>
         <div
           v-else-if="highlightedContent"
+          ref="previewEl"
           class="workspace-preview-content"
           v-html="highlightedContent"
         />
         <pre
           v-else
+          ref="previewEl"
           class="workspace-preview-content"
         ><code>{{ fileContent }}</code></pre>
       </section>
@@ -177,6 +190,17 @@
             </div>
             <div class="workspace-preview-actions">
               <v-btn
+                v-if="canQuotePreview"
+                size="small"
+                variant="tonal"
+                class="workspace-quote-btn"
+                @mousedown.prevent
+                @click="quotePreview"
+              >
+                <Quote :size="14" class="mr-1" />
+                {{ quoteLabel }}
+              </v-btn>
+<v-btn
                 icon
                 variant="text"
                 :title="tm('workspaceFiles.download')"
@@ -203,11 +227,13 @@
           </div>
           <div
             v-else-if="highlightedContent"
+            ref="dialogPreviewEl"
             class="workspace-preview-content workspace-dialog-preview-content"
             v-html="highlightedContent"
           />
           <pre
             v-else
+            ref="dialogPreviewEl"
             class="workspace-preview-content workspace-dialog-preview-content"
           ><code>{{ fileContent }}</code></pre>
         </v-card>
@@ -218,7 +244,7 @@
 
 <script setup lang="ts">
 import "@/components/chat/chatPanelTransition.css";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useTheme } from "vuetify";
 import {
   ChevronDown,
@@ -228,12 +254,17 @@ import {
   Folder,
   FolderOpen,
   Maximize2,
+  Quote,
   RotateCw,
   Search,
   X,
 } from "@lucide/vue";
 import { chatApi } from "@/api/v1";
 import { useModuleI18n } from "@/i18n/composables";
+import {
+  formatWorkspaceFileQuote,
+  workspaceFileLines,
+} from "@/utils/workspaceFileQuote";
 
 interface WorkspaceEntry {
   name: string;
@@ -251,10 +282,13 @@ const props = defineProps<{
   projectId: string;
   workspaceType?: "session" | "project" | "custom";
   sessionId?: string;
+  // The chat can take a quote: an existing project WebChat conversation.
+  canQuote?: boolean;
 }>();
 
 const emit = defineEmits<{
   "update:modelValue": [value: boolean];
+  quote: [text: string, projectId: string, sessionId: string];
 }>();
 
 const { tm } = useModuleI18n("features/chat");
@@ -270,6 +304,26 @@ const fileLoading = ref(false);
 const fileError = ref("");
 const fileDownloading = ref(false);
 const previewDialog = ref(false);
+// Lines covered by the text selected in the preview; null quotes the file.
+const quoteLines = ref<{ first: number; last: number } | null>(null);
+const previewEl = ref<HTMLElement | null>(null);
+const dialogPreviewEl = ref<HTMLElement | null>(null);
+const canQuotePreview = computed(
+  () =>
+    props.modelValue &&
+    !!props.canQuote &&
+    !!props.sessionId &&
+    fileContent.value.length > 0 &&
+    !fileLoading.value &&
+    !fileError.value,
+);
+const quoteLabel = computed(() => {
+  const lines = quoteLines.value;
+  if (!lines) return tm("workspaceFiles.quoteFile");
+  return lines.first === lines.last
+    ? tm("workspaceFiles.quoteLine", { line: lines.first })
+    : tm("workspaceFiles.quoteLines", lines);
+});
 const treeGeneration = ref(0);
 const fileGeneration = ref(0);
 const needsSession = computed(
@@ -363,9 +417,62 @@ function clearPreview() {
   previewDialog.value = false;
   selectedFilePath.value = "";
   fileContent.value = "";
+  quoteLines.value = null;
   fileError.value = "";
   fileLoading.value = false;
 }
+
+// Map a text selection inside a preview to the file's 1-based line range.
+function updateQuoteLines() {
+  const selection = document.getSelection();
+  const box = [previewEl.value, dialogPreviewEl.value].find(
+    (el) =>
+      el &&
+      selection &&
+      !selection.isCollapsed &&
+      el.contains(selection.anchorNode) &&
+      el.contains(selection.focusNode),
+  );
+  if (!box || !selection) {
+    quoteLines.value = null;
+    return;
+  }
+  const range = selection.getRangeAt(0);
+  const before = document.createRange();
+  before.setStart(box, 0);
+  before.setEnd(range.startContainer, range.startOffset);
+  const first = before.toString().split("\n").length;
+  before.setEnd(range.endContainer, range.endOffset);
+  const upToEnd = before.toString();
+  // A selection that ends at the start of a line does not include that line.
+  const last = Math.max(
+    first,
+    upToEnd.split("\n").length - (upToEnd.endsWith("\n") ? 1 : 0),
+  );
+  quoteLines.value = {
+    first,
+    last: Math.min(last, workspaceFileLines(fileContent.value).length),
+  };
+}
+
+// Switching project or conversation resets the panel and drops late file
+// requests, so the shown file always belongs to the current conversation.
+function quotePreview() {
+  if (!canQuotePreview.value || !props.sessionId) return;
+  const lines = workspaceFileLines(fileContent.value);
+  const text = formatWorkspaceFileQuote(
+    selectedFilePath.value,
+    lines,
+    quoteLines.value?.first ?? 1,
+    quoteLines.value?.last ?? lines.length,
+  );
+  if (text !== null) emit("quote", text, props.projectId, props.sessionId);
+}
+
+onMounted(() => document.addEventListener("selectionchange", updateQuoteLines));
+onBeforeUnmount(() =>
+  document.removeEventListener("selectionchange", updateQuoteLines),
+);
 
 async function refreshTree() {
   resetPanel();
@@ -442,6 +549,7 @@ async function openEntry(entry: WorkspaceEntry) {
 
   selectedFilePath.value = entry.path;
   fileContent.value = "";
+  quoteLines.value = null;
   fileError.value = "";
   fileLoading.value = false;
   fileGeneration.value += 1;
@@ -725,6 +833,11 @@ function formatSize(size: number) {
 
 .workspace-preview-state {
   flex: 1;
+}
+
+.workspace-quote-btn {
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .workspace-preview-content {

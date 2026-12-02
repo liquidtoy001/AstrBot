@@ -640,6 +640,7 @@
     <RefsSidebar v-model="refsSidebarOpen" :refs="selectedRefs" />
     <WorkspaceFilesPanel
       :model-value="chatHeader.workspaceFilesOpen"
+      :can-quote="canQuoteWorkspaceFile"
       :project-id="activeProject?.project_id || ''"
       :workspace-type="activeProject?.workspace_type || 'session'"
       :session-id="
@@ -648,6 +649,7 @@
           : undefined
       "
       @update:model-value="chatHeader.SET_WORKSPACE_FILES_OPEN"
+      @quote="quoteWorkspaceFile"
     />
   </div>
 </template>
@@ -1121,6 +1123,16 @@ const activeProject = computed(() => {
     projects.value.find((project) => project.project_id === projectId) || null
   );
 });
+const canQuoteWorkspaceFile = computed(
+  () =>
+    props.active &&
+    !sending.value &&
+    !selectedProject.value &&
+    !!currSessionId.value &&
+    currentSession.value?.platform_id === "webchat" &&
+    !!activeProject.value &&
+    sessionProject.value?.project_id === activeProject.value.project_id,
+);
 const isEmptyChat = computed(
   () =>
     !isProviderWorkspace.value &&
@@ -1783,6 +1795,17 @@ async function selectSession(sessionId: string, pushRoute = true) {
   );
   scrollToBottom(true);
   await focusChatInput();
+}
+
+function quoteWorkspaceFile(text: string, projectId: string, sessionId: string) {
+  if (
+    !canQuoteWorkspaceFile.value ||
+    sessionId !== currSessionId.value ||
+    projectId !== activeProject.value?.project_id
+  ) return;
+  draft.value = draft.value ? `${draft.value}\n\n${text}` : text;
+  chatHeader.SET_WORKSPACE_FILES_OPEN(false);
+  void focusChatInput();
 }
 
 provide(workbenchChatKey, async ({ mode, text, sessionId }) => {

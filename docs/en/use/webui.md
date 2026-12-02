@@ -94,6 +94,10 @@ ChatUI supports these common workflows:
 - Create, rename, and delete conversations, and switch previous conversations from the sidebar; you can also rename the current conversation in place by double-clicking its title in the middle of the header (or focusing the title and pressing Enter or F2).
 - Select the config profile, model provider, and model on the chat page; if Provider session separation is enabled, you can also choose a model for the current session only.
 - Send text, images, files, and voice input; uploaded attachments show previews and use file signature checks to help identify file types.
+- To quote a workspace file, open a conversation in its project, select **Open workspace files** in the chat header, and open a text file. Select a few lines in the preview with the mouse and the button above it reads **Quote lines n–m**; with nothing selected it reads **Quote file**. The workspace-relative path, line range and text are appended to your draft without sending it; edit it and press **Send** when ready.
+
+  ![English ChatUI with example data. Two lines of scoring.py are selected in the workspace file preview, and the button above it reads Quote lines 3–4.](/images/chat-workspace-quote.png)
+
 - View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics.
 - Copy or regenerate existing replies, including regenerating with another model.
 - Edit a user message and continue generation from that point, or start a thread from a specific excerpt.

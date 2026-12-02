@@ -49,6 +49,11 @@
 - 双击 ChatUI 顶栏中间的对话标题即可在原处重命名当前对话（聚焦标题后按 Enter 或 F2 也可以）：回车或点别处保存，Esc 取消；只有项目标题、没有打开对话时，以及在模型配置页时不响应。
 - Double-click the conversation title in the middle of the ChatUI header to rename the current conversation in place (or focus the title and press Enter or F2): Enter or clicking elsewhere saves, Esc cancels. A project-only title, or the title on the model provider pages, does nothing.
 
+### ChatUI workspace files / ChatUI 工作区文件
+
+- 在项目会话的工作区文件预览里，可以把整个文件或用鼠标选中的几行引用到输入框：文件的相对路径、行号和原文追加到草稿末尾，由用户编辑后自己发送。
+- In a project conversation's workspace file preview, quote the whole file or the lines selected with the mouse into the composer: the workspace-relative path, line range and text are appended to the draft, which you edit and send yourself.
+
 ### Overview page / 总览页
 
 - 欢迎 → 总览：保留 `/welcome` 地址，显示每日用量对比、系统状态和机器人错误详情。

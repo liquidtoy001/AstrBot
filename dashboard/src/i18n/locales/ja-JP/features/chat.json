@@ -207,6 +207,9 @@
     "confirmDelete": "プロジェクト「{title}」を削除しますか？プロジェクト内の会話は削除されません。"
   },
   "workspaceFiles": {
+    "quoteFile": "ファイル全体を引用",
+    "quoteLine": "{line} 行目を引用",
+    "quoteLines": "{first}–{last} 行目を引用",
     "title": "ワークスペースのファイル",
     "open": "ワークスペースのファイルを開く",
     "close": "ワークスペースのファイルを閉じる",

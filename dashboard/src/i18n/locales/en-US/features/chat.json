@@ -207,6 +207,9 @@
     "confirmDelete": "Are you sure you want to delete project \"{title}\"? Conversations in this project will not be deleted."
   },
   "workspaceFiles": {
+    "quoteFile": "Quote file",
+    "quoteLine": "Quote line {line}",
+    "quoteLines": "Quote lines {first}–{last}",
     "title": "Workspace Files",
     "open": "Open workspace files",
     "close": "Close workspace files",
