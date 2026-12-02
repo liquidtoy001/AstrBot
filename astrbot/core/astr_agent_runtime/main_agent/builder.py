@@ -17,6 +17,7 @@ from astrbot.core.astr_agent_runtime.tools.message_tools import (
     GetGroupMessageHistoryTool,
     SendMessageToUserTool,
 )
+from astrbot.core.astr_agent_runtime.tools.plan_tools import UpdatePlanTool
 from astrbot.core.conversation_mgr import ConversationManager
 from astrbot.core.llm_error_messages import LLM_ERROR_MESSAGE_EXTRA_KEY
 from astrbot.core.pipeline.context_utils import call_event_hook
@@ -174,6 +175,9 @@ async def build_main_agent(
         and config.group_message_history_enabled
     ):
         runtime_tool_types.append(GetGroupMessageHistoryTool)
+    # Only ChatUI draws the plan; elsewhere the calls would show as noise.
+    if event.get_platform_name() == "webchat":
+        runtime_tool_types.append(UpdatePlanTool)
     if runtime_tool_types:
         if req.func_tool is None:
             req.func_tool = ToolSet()

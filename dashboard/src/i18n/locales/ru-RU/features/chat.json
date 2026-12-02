@@ -349,5 +349,14 @@
       "description": "Доступ по настройкам; без подтверждений"
     },
     "saveFailed": "Не удалось применить режим разрешений: {error}"
+  },
+  "plan": {
+    "progress": "План: выполнено {done}/{total}",
+    "updated": "План обновлён ({done}/{total})",
+    "status": {
+      "pending": "Ожидает",
+      "in_progress": "В работе",
+      "completed": "Готово"
+    }
   }
 }

@@ -10,3 +10,8 @@
 - Add per-conversation permission modes in ChatUI (Workspace / Ask for approval / Full access) next to **+** in the input box. Modes only narrow the role's local permission policy, and Full access never passes to scheduled tasks. **Don't ask again in this conversation** on an approval card never widens access: from Ask for approval it switches to Full access, and from Workspace it stays in the workspace, shown as **Workspace · not asking**. Chat requests accept `permission_mode` (including `workspace_no_ask`), and `PUT /api/v1/chat/sessions/{session_id}/permission-mode` changes it for the caller's own WebChat sessions.
 - `ActionRow` 新增可选字段 `single_use`、`title`、`detail`、`tool_call_id`，目前只有 WebChat 使用。
 - `ActionRow` gains optional `single_use`, `title`, `detail`, and `tool_call_id` fields, used by WebChat only for now.
+
+### ChatUI task plan / ChatUI 计划清单
+
+- 新增内置工具 `update_plan`（只在 ChatUI 中提供给模型，子代理不继承）：多步骤的任务里，模型用它在回复下方列出计划清单并随进度更新，回复结束后收成一行「计划 n/m 已完成」。清单就是该条回复里最后一次调用的参数，随消息历史保存，刷新后仍在；过程时间线里每次更新只显示一行。
+- Adds a built-in `update_plan` tool, offered to the model only in ChatUI and not inherited by subagents: for a multi-step task the model lists its plan below the reply and updates it as it works, and when the reply ends the plan folds into one line (**Plan: n/m done**). The plan is the arguments of the reply's latest call, so it is saved with the message history and survives a reload; each update shows as one line in the process timeline.

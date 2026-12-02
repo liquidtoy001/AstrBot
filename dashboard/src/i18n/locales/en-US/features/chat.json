@@ -350,5 +350,14 @@
       "description": "Configured access; no tool asks for approval"
     },
     "saveFailed": "Could not apply the permission mode: {error}"
+  },
+  "plan": {
+    "progress": "Plan: {done}/{total} done",
+    "updated": "Updated the plan ({done}/{total})",
+    "status": {
+      "pending": "To do",
+      "in_progress": "In progress",
+      "completed": "Done"
+    }
   }
 }

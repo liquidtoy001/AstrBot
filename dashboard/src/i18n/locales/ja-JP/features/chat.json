@@ -350,5 +350,14 @@
       "description": "設定どおりのアクセス。どのツールも確認しない"
     },
     "saveFailed": "権限モードを適用できませんでした：{error}"
+  },
+  "plan": {
+    "progress": "計画 {done}/{total} 完了",
+    "updated": "計画を更新しました（{done}/{total}）",
+    "status": {
+      "pending": "未着手",
+      "in_progress": "進行中",
+      "completed": "完了"
+    }
   }
 }

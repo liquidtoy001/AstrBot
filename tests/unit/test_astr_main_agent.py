@@ -820,6 +820,67 @@ class TestRuntimeToolInjection:
         assert req.func_tool is not None
         assert isinstance(req.func_tool.get_tool("future_task"), builder_build.FutureTaskTool)
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("platform", "expected"), [("webchat", True), ("telegram", False)]
+    )
+    async def test_only_chatui_gets_the_update_plan_tool(
+        self, mock_context, mock_event, mock_provider, platform, expected
+    ):
+        """Only ChatUI draws the plan, so only webchat offers the tool."""
+        mock_event.platform_meta.support_proactive_message = False
+        mock_event.get_platform_name.return_value = platform
+        req = ProviderRequest()
+        req.prompt = "Run task"
+        with (
+            patch.object(native_execution, "AgentRunner") as runner,
+            patch.object(
+                builder_build,
+                "AstrAgentContext",
+                side_effect=lambda **kwargs: SimpleNamespace(**kwargs),
+            ),
+        ):
+            runner.return_value.reset = AsyncMock()
+            await ama.build_main_agent(
+                event=mock_event,
+                plugin_context=mock_context,
+                config=ama.MainAgentBuildConfig(tool_call_timeout=60),
+                provider=mock_provider,
+                req=req,
+            )
+
+        assert (req.func_tool.get_tool("update_plan") is not None) is expected
+
+    @pytest.mark.asyncio
+    async def test_update_plan_summarizes_and_rejects_bad_plans(self):
+        """The model gets a short summary, or an error it can fix."""
+        from astrbot.core.astr_agent_runtime.tools.plan_tools import UpdatePlanTool
+
+        tool = UpdatePlanTool()
+        plan = [
+            {"content": "Read the logs", "status": "completed"},
+            {"content": "Fix the parser", "status": "in_progress"},
+            {"content": "Run the tests", "status": "pending"},
+        ]
+
+        assert await tool.call(None, items=plan) == (
+            'Plan updated: 1 of 3 steps completed. Now on "Fix the parser"; '
+            "call update_plan again when it is done."
+        )
+        finished = [{**item, "status": "completed"} for item in plan]
+        assert (
+            await tool.call(None, items=finished)
+            == "Plan updated: 3 of 3 steps completed."
+        )
+        assert (await tool.call(None, items=[])).startswith("error:")
+        assert (
+            await tool.call(None, items=[{"content": "Step", "status": "done"}])
+        ).startswith("error:")
+        two_running = [
+            {"content": f"Step {i}", "status": "in_progress"} for i in (1, 2)
+        ]
+        assert "only one step" in await tool.call(None, items=two_running)
+
 
 class TestApplyFileExtract:
     """Tests for _apply_file_extract function."""

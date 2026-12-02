@@ -350,5 +350,14 @@
       "description": "按配置的权限访问，所有工具都不再询问"
     },
     "saveFailed": "无法应用权限模式：{error}"
+  },
+  "plan": {
+    "progress": "计划 {done}/{total} 已完成",
+    "updated": "更新了计划（{done}/{total}）",
+    "status": {
+      "pending": "待办",
+      "in_progress": "进行中",
+      "completed": "已完成"
+    }
   }
 }
