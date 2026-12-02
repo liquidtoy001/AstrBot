@@ -5,14 +5,15 @@ const customizer = useCustomizerStore();
 </script>
 
 <template>
-    <v-app :theme="customizer.uiTheme" style="height: 100%; width: 100%;">
-        <div
-            style="height: 100%; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+    <!-- BlankLayout already provides the v-app. A second one nests the layout,
+         which puts the chat sidebar over the conversation. -->
+    <v-theme-provider :theme="customizer.uiTheme" with-background>
+        <v-main>
             <div id="container">
                 <Chat :chatbox-mode="true"></Chat>
             </div>
-        </div>
-    </v-app>
+        </v-main>
+    </v-theme-provider>
 </template>
 
 <style scoped>

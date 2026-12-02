@@ -1,5 +1,8 @@
 # Unreleased
 
+- 独立聊天页 `/#/chatbox` 打开已有对话时不再空白，侧边栏也不再盖住对话。
+- The standalone chat page `/#/chatbox` no longer stays blank when opening an existing conversation, and its sidebar no longer covers the conversation.
+
 ### Chat usage statistics / 聊天用量统计
 
 - Chat Provider 按上游请求尝试记录用量。`insert_provider_stat()` 和旧轮次统计表 `provider_stats` 进入弃用期。历史轮次继续计入 Token 总量，备份仍可导入和导出。

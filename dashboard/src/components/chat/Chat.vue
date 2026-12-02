@@ -377,7 +377,8 @@
         class="conversation-stack"
         :class="{ 'is-empty': isEmptyChat }"
       >
-        <Teleport to="#chat-workbench-header">
+        <!-- The standalone /chatbox page has no dashboard header to teleport into. -->
+        <Teleport to="#chat-workbench-header" :disabled="chatboxMode">
           <button
             v-if="!workbenchVisible"
             type="button"
@@ -626,7 +627,7 @@
       v-if="workbench?.tabs.length"
       :open="workbenchVisible"
       :session-id="currSessionId"
-      header-target="#chat-workbench-header"
+      :header-target="chatboxMode ? undefined : '#chat-workbench-header'"
       :tabs="workbench.tabs"
       :active-id="workbench.activeId"
       :is-dark="isDark"
@@ -3049,6 +3050,13 @@ async function stopCurrentSession() {
   color: rgb(var(--v-theme-on-surface));
   cursor: pointer;
   -webkit-app-region: no-drag;
+}
+/* Without the dashboard header, the launcher stays in the conversation corner. */
+.conversation-stack > .workbench-launcher {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
 }
 .workbench-launcher:hover {
   background: rgba(var(--v-theme-on-surface), 0.08);
