@@ -1,0 +1,166 @@
+import copy
+from types import SimpleNamespace
+
+import pytest
+import pytest_asyncio
+
+from astrbot.core import chatui_memory
+from astrbot.core.db.sqlite import SQLiteDatabase
+from astrbot.core.provider.entities import ProviderRequest
+from astrbot.dashboard.services.chat_service import ChatService, ChatServiceError
+from astrbot.dashboard.services.chatui_project_service import ChatUIProjectService
+
+
+def umo(session_id: str) -> str:
+    return f"webchat:FriendMessage:webchat!alice!{session_id}"
+
+
+@pytest_asyncio.fixture
+async def db(tmp_path, monkeypatch):
+    """Yield a database with three ChatUI conversations of user ``alice``.
+
+    Args:
+        tmp_path: Temporary directory holding the database and memory files.
+        monkeypatch: Redirects the AstrBot data directory to ``tmp_path``.
+    """
+    monkeypatch.setattr(chatui_memory, "get_astrbot_data_path", lambda: str(tmp_path))
+    database = SQLiteDatabase(str(tmp_path / "memory.db"))
+    await database.initialize()
+    for session_id in ("p1", "p2", "solo", "other"):
+        await database.create_platform_session(creator="alice", session_id=session_id)
+    try:
+        yield database
+    finally:
+        await database.engine.dispose()
+
+
+async def build(db, origin: str) -> ProviderRequest:
+    """Apply the ChatUI memory step to a fresh request.
+
+    Args:
+        db: Database holding the conversations and projects.
+        origin: Unified message origin of the request.
+
+    Returns:
+        The request after the step.
+    """
+    req = ProviderRequest(prompt="hi", system_prompt="Base")
+    await chatui_memory.apply_chatui_memory(
+        SimpleNamespace(unified_msg_origin=origin), req, db
+    )
+    return req
+
+
+async def write_memory(db, origin: str, content: str) -> str:
+    """Call the memory tool as the model would in a conversation.
+
+    Args:
+        db: Database holding the conversations and projects.
+        origin: Unified message origin of the calling conversation.
+        content: New memory.
+
+    Returns:
+        The tool result.
+    """
+    wrapper = SimpleNamespace(
+        context=SimpleNamespace(
+            event=SimpleNamespace(unified_msg_origin=origin),
+            context=SimpleNamespace(get_db=lambda: db),
+        )
+    )
+    return await chatui_memory.MemoryWriteTool().call(wrapper, content=content)
+
+
+def memory_text(req: ProviderRequest) -> str:
+    return "\n".join(part.text for part in req.extra_user_content_parts)
+
+
+@pytest.mark.asyncio
+async def test_project_instructions_and_shared_memory(db):
+    projects = ChatUIProjectService(db)
+    project = await projects.create_project(
+        "alice", {"title": "Docs", "agent_md": "Answer in British English."}
+    )
+    for session_id in ("p1", "p2"):
+        await db.add_session_to_project(session_id, project["project_id"])
+
+    req = await build(db, umo("p1"))
+    # The user's instructions join the system prompt.
+    assert req.system_prompt.startswith("Base")
+    assert "Answer in British English." in req.system_prompt
+    # The memory is a temporary part of this turn, never saved to history.
+    assert "(empty)" in memory_text(req)
+    assert all(part._no_save for part in req.extra_user_content_parts)
+    assert chatui_memory.MEMORY_TOOL_NAME in req.func_tool.names()
+
+    assert await write_memory(db, umo("p1"), "Deploys go out on Fridays.") == (
+        "Memory saved."
+    )
+    # Another conversation of the project sees it on its next request, while
+    # the system prompt stays the same for prompt caching.
+    other = await build(db, umo("p2"))
+    assert "Deploys go out on Fridays." in memory_text(other)
+    assert "Deploys go out on Fridays." not in other.system_prompt
+    assert other.system_prompt == req.system_prompt
+    assert (await projects.get_project("alice", project["project_id"]))[
+        "memory_md"
+    ] == "Deploys go out on Fridays."
+
+    # A conversation outside the project has neither.
+    solo = await build(db, umo("solo"))
+    assert solo.system_prompt == "Base"
+    assert "Deploys" not in memory_text(solo)
+
+    await projects.delete_project("alice", project["project_id"])
+    assert not chatui_memory.memory_dir(project_id=project["project_id"]).exists()
+
+
+@pytest.mark.asyncio
+async def test_conversation_memory_stays_with_its_conversation(db):
+    await write_memory(db, umo("solo"), "The user's cat is called Miso.")
+    assert "Miso" in memory_text(await build(db, umo("solo")))
+    assert "Miso" not in memory_text(await build(db, umo("other")))
+
+    service = object.__new__(ChatService)
+    service.db = db
+    detail_path = chatui_memory.memory_dir(session_id="solo") / "memory.md"
+    assert chatui_memory.read_file(detail_path) == "The user's cat is called Miso."
+    # The user can edit or clear it.
+    await service.update_session_display_name("alice", "solo", None, "Likes tea.")
+    assert "Likes tea." in memory_text(await build(db, umo("solo")))
+    await service.update_session_display_name("alice", "solo", None, "")
+    assert not detail_path.exists()
+    with pytest.raises(ChatServiceError, match="longer than"):
+        await service.update_session_display_name(
+            "alice", "solo", None, "x" * (chatui_memory.MEMORY_MD_MAX_CHARS + 1)
+        )
+
+
+@pytest.mark.asyncio
+async def test_memory_tool_rejects_memory_over_the_limit(db):
+    result = await write_memory(
+        db, umo("solo"), "x" * (chatui_memory.MEMORY_MD_MAX_CHARS + 1)
+    )
+    assert result.startswith("error:")
+    assert not (chatui_memory.memory_dir(session_id="solo") / "memory.md").exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "aiocqhttp:GroupMessage:10001",
+        "telegram:FriendMessage:42",
+        # A WebChat-like ID on another platform is not a ChatUI conversation.
+        "aiocqhttp:FriendMessage:webchat!alice!solo",
+    ],
+)
+async def test_other_platforms_get_exactly_the_same_request(db, origin):
+    await write_memory(db, umo("solo"), "ChatUI only")
+    req = ProviderRequest(prompt="hi", system_prompt="Base")
+    before = copy.deepcopy(req.__dict__)
+    await chatui_memory.apply_chatui_memory(
+        SimpleNamespace(unified_msg_origin=origin), req, db
+    )
+    assert req.__dict__ == before
+    assert (await write_memory(db, origin, "x")).startswith("error:")
