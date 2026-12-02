@@ -43,6 +43,7 @@ test("the header title renames the open conversation in place", async () => {
       "@lucide/vue": { ChevronDown: {} },
       "@/components/shared/StyledMenu.vue": { default: { render: () => null } },
       "@/components/chat/ProviderModelMenu.vue": { default: { render: () => null } },
+      "@/components/chat/ChatUILogo.vue": { default: { render: () => null } },
       "@/i18n/composables": { useModuleI18n: () => ({ tm: (key) => key }) },
       "@/stores/chatHeader": { useChatHeaderStore: () => store },
     },

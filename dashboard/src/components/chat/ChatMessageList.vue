@@ -566,6 +566,7 @@
               >{{ formatTime(msg.created_at) }}</span
             >
           </div>
+          <slot name="after-message" :message="msg" />
         </div>
       </div>
     </div>

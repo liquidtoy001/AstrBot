@@ -61,7 +61,7 @@ from .command_management import sync_command_configs
 from .context import Context
 from .error_messages import format_plugin_error
 from .filter.permission import COMMAND_PERMISSION_TYPES, PermissionTypeFilter
-from .star import star_map, star_registry
+from .star import PluginContributor, PluginFunding, star_map, star_registry
 from .star_handler import EventType, star_handlers_registry
 from .updater import PLUGIN_METADATA_FILENAMES, _PluginUpdater
 
@@ -541,12 +541,85 @@ class PluginManager:
             raw_views = metadata.get("views", metadata.get("pages", []))
             if not isinstance(raw_views, list):
                 raise ValueError("Plugin views must be a list of declarations.")
-            views = [ViewSpec.model_validate(view) for view in raw_views]
+            views = [
+                ViewSpec.model_validate(
+                    {"name": view} if isinstance(view, str) else view
+                )
+                for view in raw_views
+            ]
             if len({view.name for view in views}) != len(views):
                 raise ValueError("Plugin view names must be unique.")
+
+            contributors: list[PluginContributor] = []
+            raw_contributors = metadata.get("contributors")
+            if isinstance(raw_contributors, list):
+                for item in raw_contributors:
+                    if not isinstance(item, dict):
+                        continue
+                    name = item.get("name")
+                    if not isinstance(name, str) or not name.strip():
+                        continue
+                    contributor: PluginContributor = {"name": name.strip()}
+                    raw_contact = item.get("contact")
+                    if isinstance(raw_contact, dict):
+                        contact = {
+                            key: value.strip()
+                            for key, value in raw_contact.items()
+                            if key in ("email", "homepage")
+                            and isinstance(value, str)
+                            and value.strip()
+                        }
+                        if contact:
+                            contributor["contact"] = contact
+                    contributors.append(contributor)
+
+            raw_links = metadata.get("links")
+            links: dict[str, str | PluginFunding] = (
+                {
+                    key: url.strip()
+                    for key, url in raw_links.items()
+                    if isinstance(key, str)
+                    and key != "funding"
+                    and isinstance(url, str)
+                    and url.strip()
+                }
+                if isinstance(raw_links, dict)
+                else {}
+            )
+            raw_funding = (
+                raw_links.get("funding") if isinstance(raw_links, dict) else None
+            )
+            if isinstance(raw_funding, dict):
+                platforms = (
+                    "github",
+                    "afdian",
+                    "open_collective",
+                    "buy_me_a_coffee",
+                    "patreon",
+                    "ko_fi",
+                )
+                funding: PluginFunding = {
+                    key: url.strip()
+                    for key, url in raw_funding.items()
+                    if key in platforms and isinstance(url, str) and url.strip()
+                }
+                raw_custom = raw_funding.get("custom")
+                if isinstance(raw_custom, list):
+                    custom = [
+                        url.strip()
+                        for url in raw_custom
+                        if isinstance(url, str) and url.strip()
+                    ]
+                    if custom:
+                        funding["custom"] = custom
+                if funding:
+                    links["funding"] = funding
+
             metadata = StarMetadata(
                 name=metadata["name"],
                 author=metadata["author"],
+                contributors=contributors,
+                links=links,
                 desc=metadata["desc"],
                 short_desc=(
                     metadata["short_desc"]
@@ -684,9 +757,9 @@ class PluginManager:
 
     @staticmethod
     def _validate_astrbot_version_specifier(
-        version_spec: str | None,
+        version_spec: object,
     ) -> tuple[bool, str | None]:
-        if not version_spec:
+        if not isinstance(version_spec, str):
             return True, None
 
         normalized_spec = version_spec.strip()
@@ -1239,6 +1312,8 @@ class PluginManager:
                         if metadata_yaml:
                             metadata.name = metadata_yaml.name
                             metadata.author = metadata_yaml.author
+                            metadata.contributors = metadata_yaml.contributors
+                            metadata.links = metadata_yaml.links
                             metadata.desc = metadata_yaml.desc
                             metadata.short_desc = metadata_yaml.short_desc
                             metadata.version = metadata_yaml.version
@@ -2130,6 +2205,13 @@ class PluginManager:
                 dir=temp_root, prefix=".plugin-upload-"
             ) as staging_dir:
                 plugin_path = Path(staging_dir) / "plugin"
+                if not ignore_version_check:
+                    inspection = self._updater.inspect_plugin_archive(zip_file_path)
+                    is_valid, message = self._validate_astrbot_version_specifier(
+                        inspection["metadata"].get("astrbot_version")
+                    )
+                    if not is_valid:
+                        raise PluginVersionUnsupportedError(message)
                 self._updater._extract_plugin_archive(zip_file_path, str(plugin_path))
                 plugin_info = await self._install_plugin_from_directory(
                     str(plugin_path), ignore_version_check=ignore_version_check
@@ -2182,6 +2264,14 @@ class PluginManager:
             )
             if plugin and plugin.reserved:
                 raise Exception("该插件是 AstrBot 保留插件，无法更新。")
+            if not ignore_version_check:
+                metadata = self._load_plugin_metadata(desti_dir)
+                if metadata:
+                    is_valid, message = self._validate_astrbot_version_specifier(
+                        metadata.astrbot_version
+                    )
+                    if not is_valid:
+                        raise PluginVersionUnsupportedError(message)
             if target_plugin_path.exists():
                 # Only replace a directory whose metadata identifies the same plugin.
                 if (
@@ -2194,13 +2284,6 @@ class PluginManager:
                         f"安装失败：目录 {target_plugin_path.name} 已存在。"
                     )
 
-                metadata = self._load_plugin_metadata(desti_dir)
-                if metadata and not ignore_version_check:
-                    is_valid, error_message = self._validate_astrbot_version_specifier(
-                        metadata.astrbot_version
-                    )
-                    if not is_valid:
-                        raise PluginVersionUnsupportedError(error_message)
                 dir_name = target_plugin_path.name
                 await self._ensure_plugin_requirements(desti_dir, dir_name)
 

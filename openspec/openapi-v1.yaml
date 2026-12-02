@@ -138,6 +138,7 @@ paths:
     post:
       tags: [Auth]
       summary: Complete first-run dashboard account setup
+      description: Successful responses include data.onboarding_required, true only for a new installation without configured models or platforms. Missing or false means no automatic onboarding.
       operationId: setupAuth
       security: []
       requestBody:
@@ -6992,6 +6993,8 @@ components:
           type: string
         ignore_version_check:
           type: boolean
+          deprecated: true
+          description: Accepted for compatibility. Installation always checks AstrBot version requirements.
         install_method:
           type: string
         registry_url:
@@ -7016,6 +7019,8 @@ components:
           type: string
         ignore_version_check:
           type: boolean
+          deprecated: true
+          description: Accepted for compatibility. Installation always checks AstrBot version requirements.
         install_method:
           type: string
         registry_url:

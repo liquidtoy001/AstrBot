@@ -26,6 +26,11 @@
 - WebUI 排队的提示条现在会按时自动关闭：前一条提示显示期间到达的提示不再一直停留到手动关闭。
 - WebUI: a toast that is queued while another is shown now closes after its timeout instead of staying until closed by hand.
 
+### ChatUI right panels / ChatUI 右侧面板
+
+- ChatUI 右侧面板之间切换时只显示一个面板，不再出现离开和进入的两个面板并排；单独关闭面板仍有滑出动画。顶栏的面板按钮在面板打开时保持高亮。没有插件提供可选视图时，工作台不显示「＋」（视图列表加载失败时仍显示，以便重试）。
+- ChatUI shows one right panel at a time while switching between them, instead of the leaving and entering panels side by side; closing a panel on its own still slides it out. A top bar panel button stays highlighted while its panel is open. The workbench hides **+** while no plugin offers a view (it stays if the view list fails to load, so you can retry).
+
 ### ChatUI history / ChatUI 历史记录
 
 - 一轮回复只保存为一条历史记录：流式分段、工具调用和按钮卡片都更新同一条记录，刷新后不再拆成多个气泡（SSE 与 WebSocket 相同）。已拆开的旧记录不会合并。
@@ -203,3 +208,14 @@
 - Failed model requests carry a stable error code: `providerAuth` for a rejected API key (401/403), `providerRateLimit` for quota or rate limits (429), `providerToolsRequireResponses` when the model needs the Responses API for tools, `providerModelNotFound` for an unknown model (404), and `provider_error` otherwise.
 - ChatUI 报错卡片据此新增四种：API 密钥被拒、找不到模型、模型需要改用 OpenAI Responses 提供商类型才能调用工具（三者都带「配置模型」按钮），以及频率限制或额度用尽。
 - ChatUI error cards use these codes for four new cases: a rejected API key, a model that is not found, a model that needs the OpenAI Responses provider type for tool calls (each with a **Configure models** button), and a rate limit or quota.
+
+### First-run onboarding / 首次使用引导
+
+- 使用 DeepSeek 官方对话 API 时，首次引导可以复用 API Key，分别配置网页搜索和语音转文字。
+- First-run onboarding can reuse an official DeepSeek chat API key to configure web search and speech to text independently.
+
+- 消息平台步骤之后，可通过开关为默认配置文件启用 Agent 本机环境。
+- After the messaging platform step, use the new switch to enable Agent access to the local environment in the default configuration profile.
+
+- 新增首次使用引导（`/chat/onboarding`）：在原生 ChatUI 中确认使用须知，按「添加 AI 提供商 → 选择模型 → 测试模型」完成模型配置，再试聊并接入消息平台。仅在全新安装完成账户初始化后自动进入，已有配置、升级、重置密码和普通登录不会触发；仍可从「系统设置 → 维护 → 重新进入首次引导」手动打开。
+- Add conversational first-run onboarding inside ChatUI (`/chat/onboarding`) with inline steps for the usage notice, adding an AI provider, choosing and testing a model, trying it in chat, and connecting a messaging platform. Triggered automatically only after account setup on a fresh installation; upgrades, existing configs, password resets, and ordinary logins skip it, while manual reentry remains available in Settings → Maintenance.

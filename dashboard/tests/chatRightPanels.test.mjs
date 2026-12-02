@@ -134,14 +134,14 @@ test("expanded covers the chat area only and panels dock below the top bar", () 
   // Docked into the right and bottom edges: no margin that would also
   // outrank the slide-in margin of the enter transition.
   assert.doesNotMatch(card[1], /margin/);
-  // While two or more panels are present, leaving ones are taken out of the
-  // layout and hidden, without display: none (which cuts Vue's leave short).
-  const rule = panels.match(/\.chat-ui:has\(([^{]*)\)\s*> \.chat-side-panel\.chat-panel-leave-active \{([^}]*)\}/);
+  // A panel leaving while another one is open is taken out of the layout and
+  // hidden, without display: none (which cuts Vue's leave short). Same rule
+  // as upstream (#11439).
+  const rule = panels.match(/\.chat-main\.has-side-panel ~ \.chat-side-panel\.chat-panel-leave-active \{([^}]*)\}/);
   assert.ok(rule, "rule for panels leaving during a switch");
-  assert.match(rule[1], /:not\(\[style\*="display: none"\]\)\s*~ \.chat-side-panel:not\(\[style\*="display: none"\]\)/);
-  assert.match(rule[2], /position: absolute !important/);
-  assert.match(rule[2], /visibility: hidden/);
-  assert.doesNotMatch(rule[2], /display/);
+  assert.match(rule[1], /position: absolute/);
+  assert.match(rule[1], /visibility: hidden/);
+  assert.doesNotMatch(rule[1], /display/);
 });
 
 test("an open panel's top bar button keeps its highlight", () => {
@@ -157,52 +157,6 @@ test("an open panel's top bar button keeps its highlight", () => {
   );
 });
 
-async function loadCatalogModule(fetchWithAuth) {
-  const { default: ts } = await import("typescript");
-  const vm = await import("node:vm");
-  const { ref } = await import("vue");
-  const source = read("../src/composables/useWorkbenchViews.ts").replace(
-    /^import .*$/gm,
-    "",
-  );
-  const context = vm.createContext({ exports: {}, ref, fetchWithAuth });
-  vm.runInContext(
-    ts.transpile(source, {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    }),
-    context,
-  );
-  return context.exports.useWorkbenchViews;
-}
-
-test("the launcher and the workbench share one view catalog request", async () => {
-  let calls = 0;
-  let respond;
-  const useWorkbenchViews = await loadCatalogModule(() => {
-    calls += 1;
-    return new Promise((resolve) => (respond = resolve));
-  });
-  const workbenchSide = useWorkbenchViews();
-  const launcherSide = useWorkbenchViews();
-  const both = Promise.all([workbenchSide.load(), launcherSide.load()]);
-  assert.equal(calls, 1, "a load in flight is shared");
-  respond({ ok: true, json: async () => ({ data: [{ name: "usage" }] }) });
-  await both;
-  assert.equal(launcherSide.views.value.length, 1);
-  assert.equal(workbenchSide.failed.value, false);
-  assert.doesNotMatch(
-    read("../src/components/chat/WorkbenchLauncher.vue"),
-    /fetchWithAuth/,
-    "the launcher reads the shared catalog",
-  );
-
-  const failing = await loadCatalogModule(async () => ({ ok: false }));
-  const catalog = failing();
-  await catalog.load();
-  assert.equal(catalog.failed.value, true);
-});
-
 test("the + button shows only when there is a view to add or the list failed", () => {
   const [button] = findElements(
     workbench.template.ast,
@@ -214,9 +168,9 @@ test("the + button shows only when there is a view to add or the list failed", (
     "scope",
     `with (scope) { return Boolean(${attr(button, "if").exp.content}) }`,
   );
-  assert.equal(shown({ catalogViews: [], catalogFailed: false }), false);
-  assert.equal(shown({ catalogViews: [{}], catalogFailed: false }), true);
-  assert.equal(shown({ catalogViews: [], catalogFailed: true }), true, "keeps retry reachable");
+  assert.equal(shown({ views: [], viewsFailed: false }), false);
+  assert.equal(shown({ views: [{}], viewsFailed: false }), true);
+  assert.equal(shown({ views: [], viewsFailed: true }), true, "keeps retry reachable");
 });
 
 test("opening project files closes the other right panels", () => {

@@ -152,23 +152,11 @@ export const useExtensionPage = (initialTab = "installed") => {
   const selectedMarketInstallPlugin = ref(null);
   const marketInstallLink = ref(null);
   const installSubmitting = ref(false);
-  const installSupport = reactive({
-    checked: false,
-    supported: true,
-    message: "",
-  });
   const installUrlValidation = reactive({
     validating: false,
     status: "idle",
     message: "",
     version: "",
-    metadata: null,
-  });
-
-  // AstrBot 版本范围不兼容警告对话框
-  const versionSupportDialog = reactive({
-    show: false,
-    message: "",
   });
 
   // 卸载插件确认对话框（列表模式用）
@@ -215,6 +203,15 @@ export const useExtensionPage = (initialTab = "installed") => {
   const randomPluginNames = ref([]);
   const marketCategoryFilter = ref("");
 
+  const searchedMarketPlugins = computed(() => {
+    const query = buildSearchQuery(debouncedMarketSearch.value);
+    if (!query) return pluginMarketData.value;
+
+    return pluginMarketData.value.filter((plugin) =>
+      matchesPluginSearch(plugin, query),
+    );
+  });
+
   const marketCategoryItems = computed(() => {
     const categories = new Map();
 
@@ -222,23 +219,27 @@ export const useExtensionPage = (initialTab = "installed") => {
       const category = plugin.market_category;
       if (!category) continue;
       const item = categories.get(category.id);
-      if (item) {
-        item.count += 1;
-      } else {
+      if (!item) {
         categories.set(category.id, {
           value: category.id,
           label: categoryName(category),
           order: category.order,
-          count: 1,
+          count: 0,
         });
       }
+    }
+
+    for (const plugin of searchedMarketPlugins.value) {
+      const category = plugin.market_category;
+      const item = category && categories.get(category.id);
+      if (item) item.count += 1;
     }
 
     return [
       {
         value: "",
         label: tm("market.categories.all"),
-        count: pluginMarketData.value.length,
+        count: searchedMarketPlugins.value.length,
       },
       ...[...categories.values()].sort((left, right) => left.order - right.order),
     ];
@@ -294,14 +295,11 @@ export const useExtensionPage = (initialTab = "installed") => {
 
   // 过滤后的插件市场数据（带搜索）
   const filteredMarketPlugins = computed(() => {
-    const query = buildSearchQuery(debouncedMarketSearch.value);
     const targetCategory = marketCategoryFilter.value;
-    if (!query && !targetCategory) return pluginMarketData.value;
+    if (!targetCategory) return searchedMarketPlugins.value;
 
-    return pluginMarketData.value.filter(
-      (plugin) =>
-        (!targetCategory || plugin.market_category?.id === targetCategory) &&
-        (!query || matchesPluginSearch(plugin, query)),
+    return searchedMarketPlugins.value.filter(
+      (plugin) => plugin.market_category?.id === targetCategory,
     );
   });
 
@@ -1118,9 +1116,6 @@ export const useExtensionPage = (initialTab = "installed") => {
     extension_url.value = "";
     upload_file.value = null;
     uploadTab.value = "file";
-    installSupport.checked = false;
-    installSupport.supported = true;
-    installSupport.message = "";
   };
 
   const openInstallDialog = () => {
@@ -1168,7 +1163,6 @@ export const useExtensionPage = (initialTab = "installed") => {
     installUrlValidation.status = "idle";
     installUrlValidation.message = "";
     installUrlValidation.version = "";
-    installUrlValidation.metadata = null;
   };
 
   const validatePluginRepo = async (payload) => {
@@ -1195,7 +1189,10 @@ export const useExtensionPage = (initialTab = "installed") => {
 
   // 为表格视图创建一个处理安装插件的函数
   const handleInstallPlugin = async (plugin) => {
-    if (plugin.tags && plugin.tags.includes("danger")) {
+    if (
+      plugin.astrbot_version_supported !== false &&
+      plugin.tags?.includes("danger")
+    ) {
       dialog.value = false;
       selectedDangerPlugin.value = plugin;
       dangerConfirmDialog.value = true;
@@ -1311,7 +1308,6 @@ export const useExtensionPage = (initialTab = "installed") => {
       resetInstallDialogState();
       resetInstallUrlValidation();
       cancelDangerInstall();
-      versionSupportDialog.show = false;
       if (link.repository) {
         extension_url.value = link.repository;
         uploadTab.value = "url";
@@ -1901,8 +1897,6 @@ export const useExtensionPage = (initialTab = "installed") => {
     pluginMarketData.value = notInstalled.concat(installed);
   };
 
-  const normalizeAstrBotVersionSpec = (value) => String(value || "").trim();
-
   const normalizeVersionParts = (value) => {
     const version = String(value || "")
       .trim()
@@ -1928,103 +1922,6 @@ export const useExtensionPage = (initialTab = "installed") => {
     return 0;
   };
 
-  const getSupportedReleaseUpperBound = (version) => {
-    const parts = normalizeVersionParts(version);
-    if (parts.length <= 2) {
-      return `${(parts[0] || 0) + 1}.0`;
-    }
-    return `${parts[0] || 0}.${(parts[1] || 0) + 1}.0`;
-  };
-
-  const checkVersionConstraint = (currentVersion, constraint) => {
-    const match = constraint.match(/^(<=|>=|==|!=|~=|<|>|=)\s*(.+)$/);
-    if (!match) return null;
-
-    const [, operator, targetVersion] = match;
-    const normalizedTarget = targetVersion.trim();
-    if (!normalizedTarget) return null;
-    if (!/^v?\d+/.test(normalizedTarget)) return null;
-
-    if (operator === "~=") {
-      return (
-        compareVersions(currentVersion, normalizedTarget) >= 0 &&
-        compareVersions(
-          currentVersion,
-          getSupportedReleaseUpperBound(normalizedTarget),
-        ) < 0
-      );
-    }
-
-    const comparison = compareVersions(currentVersion, normalizedTarget);
-    if (operator === ">" || operator === ">=") {
-      return operator === ">" ? comparison > 0 : comparison >= 0;
-    }
-    if (operator === "<" || operator === "<=") {
-      return operator === "<" ? comparison < 0 : comparison <= 0;
-    }
-    if (operator === "!=") return comparison !== 0;
-    return comparison === 0;
-  };
-
-  const checkAstrBotVersionSupport = (versionSpec, currentVersion) => {
-    const normalizedSpec = normalizeAstrBotVersionSpec(versionSpec);
-    if (!normalizedSpec) {
-      return { checked: false, supported: true, message: "" };
-    }
-    if (!currentVersion) {
-      return { checked: false, supported: true, message: "" };
-    }
-
-    const constraints = normalizedSpec
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
-    if (!constraints.length) {
-      return { checked: false, supported: true, message: "" };
-    }
-
-    for (const constraint of constraints) {
-      const supported = checkVersionConstraint(currentVersion, constraint);
-      if (supported === null) {
-        return {
-          checked: true,
-          supported: false,
-          message:
-            "Invalid astrbot_version. Use a PEP 440 range, e.g. >=4.16,<5.",
-        };
-      }
-      if (!supported) {
-        return {
-          checked: true,
-          supported: false,
-          message: `AstrBot ${currentVersion} does not satisfy plugin astrbot_version: ${normalizedSpec}`,
-        };
-      }
-    }
-
-    return { checked: true, supported: true, message: "" };
-  };
-
-  const annotateMarketVersionSupport = async () => {
-    const currentVersion =
-      commonStore.astrbotVersion ||
-      (await commonStore.fetchAstrBotVersion().catch(() => ""));
-    pluginMarketData.value.forEach((plugin) => {
-      const result = checkAstrBotVersionSupport(
-        plugin?.astrbot_version,
-        currentVersion,
-      );
-      plugin.astrbot_support_checked = result.checked;
-      plugin.astrbot_version_supported = result.supported;
-      plugin.astrbot_support_message = result.message;
-    });
-  };
-
-  const showVersionSupportWarning = (message) => {
-    versionSupportDialog.message = message;
-    versionSupportDialog.show = true;
-  };
-
   const refreshExtensionsAfterInstallFailure = async () => {
     try {
       await getExtensions();
@@ -2036,41 +1933,10 @@ export const useExtensionPage = (initialTab = "installed") => {
     }
   };
 
-  const continueInstallIgnoringVersionWarning = async () => {
-    versionSupportDialog.show = false;
-    await newExtension(true);
-  };
-
-  const cancelInstallOnVersionWarning = () => {
-    versionSupportDialog.show = false;
-  };
-
-  const handleInstallResponse = async (resData) => {
-    if (
-      resData.status === "warning" &&
-      resData.data?.warning_type === "astrbot_version_unsupported"
-    ) {
-      toast(resData.message, "warning");
-      showVersionSupportWarning(resData.message);
-      await refreshExtensionsAfterInstallFailure();
-      return false;
-    }
-
-    if (resData.status === "error") {
-      toast(resData.message, "error");
-      await refreshExtensionsAfterInstallFailure();
-      return false;
-    }
-
-    return true;
-  };
-
-  const performInstallRequest = async ({ source, ignoreVersionCheck }) => {
-    const shouldIgnoreVersionCheck = ignoreVersionCheck === true;
+  const performInstallRequest = async (source) => {
     if (source === "file") {
       const formData = new FormData();
       formData.append("file", upload_file.value);
-      formData.append("ignore_version_check", String(shouldIgnoreVersionCheck));
       return pluginApi.installUpload(formData);
     }
 
@@ -2080,7 +1946,6 @@ export const useExtensionPage = (initialTab = "installed") => {
       proxy: selectedInstallDownloadUrl.value
         ? ""
         : getRepositoryProxy(extension_url.value),
-      ignore_version_check: shouldIgnoreVersionCheck,
       ...getMarketInstallSourcePayload(),
     };
 
@@ -2107,12 +1972,14 @@ export const useExtensionPage = (initialTab = "installed") => {
     await checkAndPromptConflicts();
   };
 
-  const newExtension = async (ignoreVersionCheck = false) => {
+  const newExtension = async () => {
     if (
       installSubmitting.value ||
+      selectedMarketInstallPlugin.value?.astrbot_version_supported === false ||
       (marketInstallLink.value && !selectedMarketInstallPlugin.value)
-    ) return;
-    const shouldIgnoreVersionCheck = ignoreVersionCheck === true;
+    ) {
+      return;
+    }
     if (extension_url.value === "" && upload_file.value === null) {
       toast(tm("messages.fillUrlOrFile"), "error");
       return;
@@ -2126,7 +1993,7 @@ export const useExtensionPage = (initialTab = "installed") => {
     installSubmitting.value = true;
 
     try {
-      if (source === "url" && !selectedInstallDownloadUrl.value) {
+      if (source === "url" && !selectedMarketInstallPlugin.value) {
         if (!installUsesRepositorySource.value) {
           toast(tm("messages.invalidRepositoryUrl"), "error");
           return;
@@ -2141,13 +2008,16 @@ export const useExtensionPage = (initialTab = "installed") => {
         installUrlValidation.status = "loading";
         installUrlValidation.message = tm("messages.validatingPlugin");
         installUrlValidation.version = "";
-        installUrlValidation.metadata = null;
         try {
           const { data, message } = await validatePluginRepo(validationPayload);
+          if (data.astrbot_version_supported === false) {
+            installUrlValidation.status = "incompatible";
+            installUrlValidation.message = data.astrbot_support_message || "";
+            return;
+          }
           installUrlValidation.status = "valid";
           installUrlValidation.message = message;
           installUrlValidation.version = data.version || "";
-          installUrlValidation.metadata = data;
         } catch (error) {
           const message = resolveErrorMessage(
             error,
@@ -2162,12 +2032,12 @@ export const useExtensionPage = (initialTab = "installed") => {
         }
       }
 
-      const res = await performInstallRequest({
-        source,
-        ignoreVersionCheck: shouldIgnoreVersionCheck,
-      });
-      const canContinue = await handleInstallResponse(res.data);
-      if (!canContinue) return;
+      const res = await performInstallRequest(source);
+      if (res.data.status !== "ok") {
+        toast(res.data.message, "error");
+        await refreshExtensionsAfterInstallFailure();
+        return;
+      }
 
       await finalizeSuccessfulInstall(res.data);
     } catch (err) {
@@ -2243,28 +2113,6 @@ export const useExtensionPage = (initialTab = "installed") => {
       isGithubArchiveUrl(selectedUpdateSourceUrl.value),
   );
 
-  const checkInstallVersionSupport = async () => {
-    installSupport.checked = false;
-    installSupport.supported = true;
-    installSupport.message = "";
-
-    const plugin = selectedInstallPlugin.value;
-    if (!plugin?.astrbot_version || uploadTab.value !== "url") {
-      return;
-    }
-
-    const currentVersion =
-      commonStore.astrbotVersion ||
-      (await commonStore.fetchAstrBotVersion().catch(() => ""));
-    const result = checkAstrBotVersionSupport(
-      plugin.astrbot_version,
-      currentVersion,
-    );
-    installSupport.checked = result.checked;
-    installSupport.supported = result.supported;
-    installSupport.message = result.message;
-  };
-
   const loadMarketPlugins = async (forceRefresh = false) => {
     const source = selectedSource.value;
     const data = await commonStore.getPluginCollections(forceRefresh, source);
@@ -2273,7 +2121,6 @@ export const useExtensionPage = (initialTab = "installed") => {
     pluginMarketData.value = data;
     trimExtensionName();
     checkAlreadyInstalled();
-    await annotateMarketVersionSupport();
     await checkUpdate();
     refreshRandomPlugins();
     return source === selectedSource.value;
@@ -2370,18 +2217,11 @@ export const useExtensionPage = (initialTab = "installed") => {
 
   watch(
     [() => dialog.value, () => extension_url.value, () => uploadTab.value],
-    async ([dialogOpen, _, currentUploadTab]) => {
+    ([dialogOpen]) => {
       resetInstallUrlValidation();
-      if (!dialogOpen || currentUploadTab !== "url") {
-        installSupport.checked = false;
-        installSupport.supported = true;
-        installSupport.message = "";
-        if (!dialogOpen) {
-          selectedMarketInstallPlugin.value = null;
-        }
-        return;
+      if (!dialogOpen) {
+        selectedMarketInstallPlugin.value = null;
       }
-      await checkInstallVersionSupport();
     },
   );
 
@@ -2482,9 +2322,7 @@ export const useExtensionPage = (initialTab = "installed") => {
     marketInstallLink,
     installSubmitting,
     resolveMarketInstallLink,
-    installSupport,
     installUrlValidation,
-    versionSupportDialog,
     showUninstallDialog,
     uninstallTarget,
     showSourceDialog,
@@ -2576,9 +2414,6 @@ export const useExtensionPage = (initialTab = "installed") => {
     confirmPluginSourceBinding,
     trimExtensionName,
     checkAlreadyInstalled,
-    showVersionSupportWarning,
-    continueInstallIgnoringVersionWarning,
-    cancelInstallOnVersionWarning,
     newExtension,
     normalizePlatformList,
     getPlatformDisplayList,
@@ -2593,7 +2428,6 @@ export const useExtensionPage = (initialTab = "installed") => {
     selectedUpdateSourceUrl,
     updateUsesRepositorySource,
     updateUsesGithubArchiveSource,
-    checkInstallVersionSupport,
     refreshPluginMarket,
     handleLocaleChange,
     searchDebounceTimer,
