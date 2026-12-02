@@ -92,6 +92,7 @@ ChatUI supports these common workflows:
   If the list does not fill the sidebar, more pages load automatically. Opening an older conversation by URL keeps its title and selected sidebar entry visible before its page loads.
 - On desktop, drag the sidebar's right edge to resize it (200–480 px); double-click the edge to restore the default width. The width is saved in the current browser and cannot be changed while the sidebar is collapsed to the rail.
 - Create, rename, and delete conversations, and switch previous conversations from the sidebar; you can also rename the current conversation in place by double-clicking its title in the middle of the header (or focusing the title and pressing Enter or F2).
+- Move a conversation into, between, or out of projects; see [Conversation project](#conversation-project) below.
 - Select the config profile, model provider, and model on the chat page; if Provider session separation is enabled, you can also choose a model for the current session only.
 - Send text, images, files, and voice input; uploaded attachments show previews and use file signature checks to help identify file types.
 - View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics.
@@ -105,7 +106,7 @@ To return to the model configured in the selected profile, open the model select
 
 Right-clicking a conversation or a project in the chat sidebar (or pressing the context menu key on a focused row) opens ChatUI's own menu instead of the browser's default one:
 
-- Conversation: **Edit Session Name**, **Pin** / **Unpin**, **Delete this conversation**.
+- Conversation: **Edit conversation**, **Pin** / **Unpin**, **Delete this conversation**.
 - Project: **Edit Project**, **Pin** / **Unpin**, **Delete project**.
 
 The edit and delete buttons shown on hover stay as they were; pinning is only in the right-click menu.
@@ -116,6 +117,19 @@ Outside the sidebar (messages, the input box and so on) the browser's default ri
 
 > [!NOTE]
 > To keep message delivery ordered, keep only one ChatUI page open for the same browser session. If you open chat in multiple tabs, the system may ask you to reconnect.
+
+### Conversation project
+
+The pencil button on a conversation in the sidebar and the first item of its right-click menu used to rename it only (**Edit Session Name**). Both now open **Edit conversation**, with two fields:
+
+- **Session Name**: as before.
+- **Project**: choose a project to move the conversation into it, or **No project** to take it out.
+
+You can also drag: drop a conversation, including one in the **Pinned** group, on a project in the sidebar to move it there. A conversation inside a project can be dropped on another project, or back on the **Conversations** list to take it out of its project. A conversation belongs to at most one project.
+
+After a move, the Agent of the conversation uses the workspace of its new project, or the conversation's own default folder when it is in no project. Files in the previous workspace are not moved.
+
+Deleting a project keeps its conversations; they appear in the **Conversations** list right away.
 
 ## Visual Configuration
 

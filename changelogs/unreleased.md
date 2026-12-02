@@ -8,3 +8,12 @@
 - Conversations and projects in the sidebar have a right-click menu, also opened with the context menu key on a focused row: edit name, pin and delete for a conversation; edit, pin and delete for a project. The edit and delete buttons shown on hover are unchanged.
 - 置顶：置顶的对话显示在侧边栏顶部的「置顶」分组；项目里的对话置顶后也出现在这里（名称后带项目名），同时在项目内排到最前；置顶的项目排在项目列表最前，项目里置顶的对话和置顶的项目带一个小图钉标记。置顶不算作对话活动，不改变排序时间。置顶保存在服务器上（`platform_sessions.pinned`、`chatui_projects.pinned`，启动时自动添加）。
 - Pinning: pinned conversations are listed in a **Pinned** group at the top of the sidebar; a pinned conversation inside a project is listed there too, followed by its project name, and comes first in its project; pinned projects come first in the project list, and pinned items in the project list show a small pin mark. Pinning does not count as activity, so it leaves the last-activity time unchanged. Pins are stored on the server (`platform_sessions.pinned` and `chatui_projects.pinned`, added automatically on startup).
+
+### ChatUI projects / ChatUI 项目
+
+- 编辑会话名称 → 编辑对话：侧边栏对话的铅笔按钮和右键菜单的「编辑会话名称」现在都打开「编辑对话」，除名称外还可以选择所属项目，或选「不属于任何项目」把对话移出项目。顶栏双击重命名不变。
+- Edit Session Name → Edit conversation: the pencil button on a sidebar conversation and the **Edit Session Name** item of its right-click menu now open **Edit conversation**, which also selects the conversation's project, or **No project** to take it out. Renaming in place from the header is unchanged.
+- 对话（包括「置顶」分组里的）可以拖到侧边栏的项目上移入该项目，项目内的对话可以拖到另一个项目，或拖回「对话」列表移出项目。移动后 Agent 使用新项目的工作区，原工作区里的文件不会移动。
+- Drag a conversation, including one in the **Pinned** group, onto a project in the sidebar to move it there; a conversation inside a project can be dragged to another project, or back to the **Conversations** list to leave its project. After a move the Agent uses the new project's workspace; files in the previous workspace are not moved.
+- 删除项目后，其中的对话立即出现在「对话」列表里（此前要刷新页面才出现）。
+- After a project is deleted, its conversations appear in the **Conversations** list right away (previously only after reloading the page).
