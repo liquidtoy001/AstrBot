@@ -1,8 +1,9 @@
 """Protocol boundaries: typed snapshots, media round trips and presentation."""
 
 import asyncio
+import json
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
@@ -14,6 +15,8 @@ from astrbot.core.agent.events import (
     RuntimeEvent,
     RuntimeTokenUsage,
     TextDelta,
+    ToolFinished,
+    ToolRejected,
     ToolStarted,
     TurnResult,
 )
@@ -243,3 +246,64 @@ async def test_failed_turn_preserves_error_identity_and_partial_reply(
     else:
         assert chains[-1].type is None
         assert "Failure detail" in chains[-1].get_plain_text()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["completed", "failed", "cancelled", "rejected"])
+async def test_webchat_tool_outcome_survives_history_projection(outcome):
+    from astrbot.core.agent.events import RuntimeErrorInfo
+    from astrbot.dashboard.services.chat_service import BotMessageAccumulator
+
+    class ToolSession(OutputSession):
+        async def execute_turn(self, turn):
+            # A rejection has no executor entry, so its result must carry the name.
+            if outcome == "rejected":
+                turn.emit(
+                    ToolRejected(
+                        call_id="c1",
+                        name="astrbot_execute_shell",
+                        arguments={},
+                        error=RuntimeErrorInfo(code="denied", message="Denied"),
+                        content=(),
+                    )
+                )
+            else:
+                turn.emit(
+                    ToolStarted(
+                        call_id="c1",
+                        execution_id="e1",
+                        name="astrbot_execute_shell",
+                        arguments={},
+                    )
+                )
+                turn.emit(
+                    ToolFinished(
+                        call_id="c1",
+                        execution_id="e1",
+                        status=outcome,
+                        content=(PlainOutput(text="identical output"),),
+                    )
+                )
+            return TurnResult()
+
+    session = ToolSession("session", "webchat:FriendMessage:user")
+    request = input_for(session)
+    request.event.get_platform_name.return_value = "webchat"
+    request.event.send = AsyncMock()
+    turn = await session.run_turn(request)
+    async for _ in present_turn(turn, streaming=True):
+        pass
+    history = BotMessageAccumulator()
+    for call in request.event.send.await_args_list:
+        chain = call.args[0]
+        if chain.type in ("tool_call", "tool_call_result"):
+            history.add_plain(
+                json.dumps(chain.chain[0].data), chain_type=chain.type, streaming=False
+            )
+    (part,) = history.build_message_parts(final=True)
+    (tool,) = part["tool_calls"]
+    assert (tool["id"], tool["name"], tool["outcome"]) == (
+        "c1",
+        "astrbot_execute_shell",
+        outcome,
+    )

@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 
-test("history pages retain reasoning boundaries and complete tool results", () => {
+function loadMessages() {
   const source = readFileSync(
     new URL("../src/composables/useMessages.ts", import.meta.url),
     "utf8",
@@ -17,6 +17,9 @@ test("history pages retain reasoning boundaries and complete tool results", () =
   );
   const names = new Set([
     "normalizeHistoryRecord",
+    "upsertToolCall",
+    "finishToolCall",
+    "markMessageStarted",
     "normalizeMessageParts",
     "normalizePartsInternal",
     "extractReasoningText",
@@ -36,6 +39,11 @@ test("history pages retain reasoning boundaries and complete tool results", () =
   const context = vm.createContext({ exports: {} });
   vm.runInContext(ts.transpile(functions.join("\n")), context);
 
+  return context;
+}
+
+test("history pages retain reasoning boundaries and complete tool results", () => {
+  const context = loadMessages();
   const parts = [
     { type: "think", think: "Before the tool" },
     {
@@ -58,4 +66,22 @@ test("history pages retain reasoning boundaries and complete tool results", () =
     { kind: "thinking", parts: parts.slice(3, 4) },
     { kind: "content", parts: parts.slice(4) },
   ]);
+});
+
+test("streamed results and reopened history retain explicit outcomes and call order", () => {
+  const { upsertToolCall, finishToolCall, normalizeHistoryRecord } = loadMessages();
+  const record = { content: { type: "bot", message: [] } };
+  upsertToolCall(record, { id: "a", name: "astrbot_execute_shell", phase: "unknown" });
+  finishToolCall(record, { id: "a", outcome: "failed", result: "", ts: 10 });
+  // A tool rejected before it starts has only a result frame.
+  finishToolCall(record, { id: "b", name: "wait_agent", outcome: "rejected", result: "", ts: 11 });
+  const live = record.content.message.flatMap((part) => part.tool_calls);
+  const restored = normalizeHistoryRecord(JSON.parse(JSON.stringify(record)))
+    .content.message.flatMap((part) => part.tool_calls);
+  for (const calls of [live, restored]) {
+    assert.deepEqual(Array.from(calls, (call) => [call.id, call.name, call.outcome, call.phase]), [
+      ["a", "astrbot_execute_shell", "failed", undefined],
+      ["b", "wait_agent", "rejected", undefined],
+    ]);
+  }
 });

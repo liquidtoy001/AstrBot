@@ -95,6 +95,10 @@ ChatUI supports these common workflows:
 - Select the config profile, model provider, and model on the chat page; if Provider session separation is enabled, you can also choose a model for the current session only.
 - Send text, images, files, and voice input; uploaded attachments show previews and use file signature checks to help identify file types.
 - View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics.
+- When a tool call failed, was rejected or cancelled, or was interrupted before returning, the run details heading shows how many calls need attention. Expand the run details to see tool calls counted by kind (code execution, file reads, writes or edits, search, agents and other tools), and select **Show only these** to list the flagged calls in order. Older results without an explicit outcome are not flagged.
+
+  ![Filtered run details in an example conversation with one failed tool and one interrupted call](/images/chat-flagged-tool-calls.png)
+
 - Copy or regenerate existing replies, including regenerating with another model.
 - Edit a user message and continue generation from that point, or start a thread from a specific excerpt.
 - Switch between streaming/normal response modes and SSE/WebSocket transport modes.

@@ -323,7 +323,16 @@ class BotMessageAccumulator:
         if tool_call is None:
             # A result without a known call is stored on its own.
             tool_call = {"id": tool_call_id}
+            if tool_result.get("name"):
+                tool_call["name"] = tool_result["name"]
             self.parts.append({"type": "tool_call", "tool_calls": [tool_call]})
+        if tool_result.get("outcome") in (
+            "completed",
+            "failed",
+            "cancelled",
+            "rejected",
+        ):
+            tool_call["outcome"] = tool_result["outcome"]
         tool_call["result"] = tool_result.get("result")
         tool_call["finished_ts"] = tool_result.get("ts")
 

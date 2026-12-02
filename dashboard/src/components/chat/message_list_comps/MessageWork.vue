@@ -11,6 +11,10 @@
     >
       <ThinkingIndicator v-if="isStreaming">{{ title }}</ThinkingIndicator>
       <span v-else>{{ title }}</span>
+      <span v-if="activity.issues.length" class="activity-flag">
+        <TriangleAlert :size="13" class="text-warning" aria-hidden="true" />
+        {{ tm("activity.flagged", { count: activity.issues.length }) }}
+      </span>
       <ChevronRight
         :size="18"
         :stroke-width="1.75"
@@ -27,7 +31,25 @@
     >
       <div class="process-collapse-inner">
         <div v-if="visited" class="message-work-content">
-          <slot :blocks="processBlocks" :offset="0" />
+          <div v-if="activity.toolCount && !isStreaming" class="activity-line">
+            <span>{{ summary }}</span>
+            <button
+              v-if="activity.issues.length"
+              type="button"
+              class="activity-filter"
+              :aria-pressed="issuesOnly"
+              @click="issuesOnly = !issuesOnly"
+            >
+              {{ issuesOnly ? tm("activity.showAll") : tm("activity.showFlagged") }}
+            </button>
+          </div>
+          <ReasoningTimeline
+            v-if="issuesOnly && activity.issues.length"
+            :parts="[{ type: 'tool_call', tool_calls: activity.issues }]"
+            :is-dark="isDark"
+            :is-streaming="isStreaming"
+          />
+          <slot v-else :blocks="processBlocks" :offset="0" />
         </div>
       </div>
     </div>
@@ -37,9 +59,11 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { ChevronRight } from "@lucide/vue";
+import { ChevronRight, TriangleAlert } from "@lucide/vue";
 import ThinkingIndicator from "@/components/chat/ThinkingIndicator.vue";
 import type { MessageDisplayBlock } from "@/composables/useMessages";
+import { summarizeToolActivity } from "@/utils/chatToolActivity";
+import ReasoningTimeline from "./ReasoningTimeline.vue";
 import { useModuleI18n } from "@/i18n/composables";
 import "@/components/chat/message_list_comps/processCollapse.css";
 
@@ -47,12 +71,14 @@ const props = defineProps<{
   blocks: MessageDisplayBlock[];
   isUser: boolean;
   isStreaming: boolean;
+  isDark?: boolean;
   stats?: Record<string, unknown>;
   createdAt?: string;
 }>();
 const { tm } = useModuleI18n("features/chat");
 const expanded = ref(false);
 const visited = ref(false);
+const issuesOnly = ref(false);
 const now = ref(Date.now());
 const liveStart = ref<number | null>(null);
 const liveEnd = ref<number | null>(null);
@@ -85,6 +111,18 @@ const workBlocks = computed(() => {
 });
 const processBlocks = computed(() => workBlocks.value.process);
 const finalBlocks = computed(() => workBlocks.value.response);
+const activity = computed(() =>
+  summarizeToolActivity(processBlocks.value.flatMap((block) => block.parts)),
+);
+const summary = computed(() =>
+  Object.entries(activity.value.categories)
+    .filter(([, count]) => count > 0)
+    .map(([category, count]) => tm(`activity.${category}`, { count }))
+    .join(tm("reasoning.summarySeparator")),
+);
+watch(() => activity.value.issues.length, (count) => {
+  if (!count) issuesOnly.value = false;
+});
 
 watch(
   () => props.isStreaming,
@@ -92,6 +130,7 @@ watch(
     clearInterval(timer);
     if (streaming) {
       expanded.value = true;
+      issuesOnly.value = false;
       visited.value = true;
       now.value = Date.now();
       const created = Date.parse(props.createdAt || "");
@@ -151,6 +190,34 @@ const title = computed(() => {
 <style scoped>
 .message-work {
   margin: 6px 0 12px;
+}
+.activity-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.8125rem;
+}
+.activity-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin-bottom: 4px;
+  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-surface), 0.62);
+}
+.activity-filter {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--v-theme-primary));
+  font: inherit;
+  cursor: pointer;
+}
+.activity-filter:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .message-work-content {
   padding: 0 0 4px;

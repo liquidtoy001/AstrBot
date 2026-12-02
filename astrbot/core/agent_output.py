@@ -328,6 +328,10 @@ async def present_turn(
                             Json(
                                 data={
                                     "id": call_id,
+                                    "name": name,
+                                    "outcome": payload.status.value
+                                    if isinstance(payload, ToolFinished)
+                                    else "rejected",
                                     "result": text,
                                     "ts": output.created_at.timestamp(),
                                 }

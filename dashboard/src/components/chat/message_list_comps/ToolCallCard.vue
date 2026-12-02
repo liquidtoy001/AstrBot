@@ -11,10 +11,9 @@
         {{ tm("actions.toolCallUsed", { name: displayToolName }) }}
       </span>
       <span class="tool-call-duration">{{ toolCallDuration }}</span>
-      <!-- An interrupted call has no duration; it shows this instead. -->
-      <span v-if="interrupted" class="tool-call-interrupted">
-        <TriangleAlert :size="14" aria-hidden="true" />
-        {{ tm("toolStatus.interrupted") }}
+      <span v-if="issue" class="tool-call-interrupted">
+        <TriangleAlert :size="14" class="text-warning" aria-hidden="true" />
+        {{ tm(`toolStatus.${issue}`) }}
       </span>
       <ChevronRight
         :size="22"
@@ -62,6 +61,7 @@ import {
   TriangleAlert,
   Wrench,
 } from "@lucide/vue";
+import { toolIssue } from "@/utils/chatToolActivity";
 import { useModuleI18n } from "@/i18n/composables";
 
 const props = defineProps({
@@ -84,13 +84,14 @@ const isExpanded = ref(props.initialExpanded);
 const currentTime = ref(Date.now() / 1000);
 let timer = null;
 
-// The turn ended before this call returned (see useMessages / chat_service).
-const interrupted = computed(
-  () => !props.toolCall.finished_ts && props.toolCall.phase === "unknown",
+const issue = computed(() => toolIssue(props.toolCall));
+const interrupted = computed(() => issue.value === "interrupted");
+const running = computed(
+  () => !props.toolCall.finished_ts && !props.toolCall.outcome && !interrupted.value,
 );
 
 const elapsedTime = computed(() => {
-  if (props.toolCall.finished_ts || interrupted.value) return "";
+  if (!running.value) return "";
   const startTime = Number(props.toolCall.ts);
   if (!Number.isFinite(startTime) || startTime <= 0) return "";
   return formatDuration(currentTime.value - startTime);
@@ -154,11 +155,11 @@ const updateTime = () => {
 
 // Tick only while the call runs; it can finish or be interrupted after mount.
 watch(
-  () => !props.toolCall.finished_ts && !interrupted.value,
-  (running) => {
+  running,
+  (isRunning) => {
     if (timer !== null) clearInterval(timer);
     timer = null;
-    if (running) {
+    if (isRunning) {
       updateTime();
       timer = setInterval(updateTime, 100);
     }
@@ -234,13 +235,13 @@ onUnmounted(() => {
   gap: 3px;
   flex-shrink: 0;
   font-size: 12px;
-  color: rgb(var(--v-theme-warning));
+  color: rgb(var(--v-theme-on-surface));
 }
 
 .tool-call-interrupted-detail {
   margin-bottom: 8px;
   font-size: 12px;
-  color: rgb(var(--v-theme-warning));
+  color: rgb(var(--v-theme-on-surface));
 }
 
 .tool-call-duration {

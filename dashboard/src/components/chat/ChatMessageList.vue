@@ -150,6 +150,7 @@
               <MessageWork
                 v-else
                 :blocks="renderBlocks(msg)"
+                :is-dark="isDark"
                 :is-user="isUserMessage(msg)"
                 :is-streaming="isMessageStreaming(msg, msgIndex)"
                 :stats="messageContent(msg).agentStats"
@@ -324,7 +325,7 @@
                               <CodeXml :size="16" aria-hidden="true" />
                               <span>{{ tool.name || "python" }}</span>
                               <span class="tool-call-inline-status">
-                                {{ toolCallStatusText(tool) }}
+                                {{ tm(toolStatusKey(tool)) }}
                               </span>
                             </template>
                             <template #details>
@@ -535,6 +536,7 @@
 </template>
 
 <script setup lang="ts">
+import { toolStatusKey } from "@/utils/chatToolActivity";
 import ChatErrorCard from "@/components/chat/message_list_comps/ChatErrorCard.vue";
 import PluginViewMessage from "@/components/chat/message_list_comps/PluginViewMessage.vue";
 import MessageContentTransition from "@/components/chat/MessageContentTransition.vue";
@@ -879,12 +881,6 @@ function isIPythonToolCall(tool: Record<string, unknown>) {
   return name.includes("python") || name.includes("ipython");
 }
 
-function toolCallStatusText(tool: Record<string, unknown>) {
-  // The turn ended before this call returned (see ToolCallCard).
-  if (tool.phase === "unknown") return tm("toolStatus.interrupted");
-  if (tool.finished_ts) return tm("toolStatus.done");
-  return tm("toolStatus.running");
-}
 
 async function copyMessage(message: ChatRecord) {
   const text = plainTextFromMessage(message);

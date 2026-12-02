@@ -95,7 +95,21 @@
   "ipython": {
     "output": "Output"
   },
+  "activity": {
+    "execute": "Code calls: {count}",
+    "read": "Read calls: {count}",
+    "write": "Write/edit calls: {count}",
+    "search": "Search calls: {count}",
+    "delegate": "Agent calls: {count}",
+    "other": "Other calls: {count}",
+    "flagged": "{count} need attention",
+    "showFlagged": "Show only these",
+    "showAll": "Show all"
+  },
   "toolStatus": {
+    "failed": "Failed",
+    "rejected": "Rejected",
+    "cancelled": "Cancelled",
     "interrupted": "Interrupted, result unknown",
     "interruptedDetail": "Execution was interrupted (stopped, timed out or failed) before a result arrived. The action may have taken effect; check before retrying.",
     "done": "Done",

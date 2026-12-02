@@ -70,7 +70,7 @@
               <CodeXml :size="16" aria-hidden="true" />
               <span>{{ entry.tool.name || "python" }}</span>
               <span class="tool-call-inline-status">
-                {{ toolCallStatusText(entry.tool) }}
+                {{ tm(toolStatusKey(entry.tool)) }}
               </span>
             </template>
             <template #details>
@@ -90,6 +90,7 @@
 </template>
 
 <script setup lang="ts">
+import { toolStatusKey } from "@/utils/chatToolActivity";
 import { computed, reactive } from "vue";
 import { MessageCircleMore, ChevronRight, CodeXml } from "@lucide/vue";
 import "@/components/chat/message_list_comps/processCollapse.css";
@@ -188,12 +189,6 @@ function isIPythonToolCall(tool: Record<string, unknown>) {
   return name.includes("python") || name.includes("ipython");
 }
 
-function toolCallStatusText(tool: Record<string, unknown>) {
-  // The turn ended before this call returned (see ToolCallCard).
-  if (tool.phase === "unknown") return tm("toolStatus.interrupted");
-  if (tool.finished_ts) return tm("toolStatus.done");
-  return tm("toolStatus.running");
-}
 
 function parseJsonSafe(value: unknown) {
   if (typeof value !== "string") return value;

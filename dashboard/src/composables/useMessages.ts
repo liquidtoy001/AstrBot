@@ -52,6 +52,7 @@ export interface ToolCall {
   finished_ts?: number;
   // "unknown": the turn ended before this call returned.
   phase?: "unknown";
+  outcome?: "completed" | "failed" | "cancelled" | "rejected";
   [key: string]: unknown;
 }
 
@@ -1830,6 +1831,7 @@ export function finishToolCall(record: ChatRecord, result: any) {
     if (tool) {
       // A late result supersedes an earlier "unknown" mark.
       delete tool.phase;
+      tool.outcome = result.outcome;
       tool.result = result.result;
       tool.finished_ts = result.ts || Date.now() / 1000;
       return;
@@ -1840,6 +1842,8 @@ export function finishToolCall(record: ChatRecord, result: any) {
     tool_calls: [
       {
         id: targetId,
+        name: result.name,
+        outcome: result.outcome,
         result: result.result,
         finished_ts: result.ts || Date.now() / 1000,
       },

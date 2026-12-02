@@ -95,7 +95,21 @@
   "ipython": {
     "output": "出力"
   },
+  "activity": {
+    "execute": "コード実行要求 {count} 回",
+    "read": "読み取り要求 {count} 回",
+    "write": "書き込み・編集要求 {count} 回",
+    "search": "検索要求 {count} 回",
+    "delegate": "エージェント呼び出し {count} 回",
+    "other": "その他の呼び出し {count} 回",
+    "flagged": "要確認 {count} 件",
+    "showFlagged": "要確認のみ表示",
+    "showAll": "すべて表示"
+  },
   "toolStatus": {
+    "failed": "失敗",
+    "rejected": "拒否",
+    "cancelled": "キャンセル",
     "interrupted": "中断（結果不明）",
     "interruptedDetail": "結果を受け取る前に実行が中断されました（停止・タイムアウト・エラー）。操作が反映されている可能性があるため、再実行の前に確認してください。",
     "done": "完了",
