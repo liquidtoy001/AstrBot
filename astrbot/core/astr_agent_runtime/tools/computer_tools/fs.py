@@ -31,6 +31,7 @@ Local path resolution rule:
 - In sandbox runtime, relative paths are passed through unchanged.
 """
 
+import asyncio
 import os
 import stat
 import uuid
@@ -61,6 +62,7 @@ from astrbot.core.utils.astrbot_path import (
     get_astrbot_temp_path,
 )
 
+from . import file_undo
 from . import util as computer_util
 from .util import (
     check_admin_permission,
@@ -476,6 +478,7 @@ class FileWriteTool(FunctionTool):
         current_workspace_root = (
             await workspace_root_for_context(context) if local_env else None
         )
+        undo_lock = None
         try:
             normalized_path = (
                 _normalize_rw_path(
@@ -498,6 +501,18 @@ class FileWriteTool(FunctionTool):
                 context.context.context,
                 context.context.event.unified_msg_origin,
             )
+            # ChatUI change preview / undo (local runtime on webchat only).
+            event = context.context.event
+            track_change = local_env and event.get_platform_name() == "webchat"
+            if track_change:
+                # Snapshot, write and record under the file's lock, so a
+                # parallel write or undo of the same file cannot slip in.
+                lock = file_undo.path_lock(normalized_path)
+                await lock.acquire()
+                undo_lock = lock
+                before = await asyncio.to_thread(
+                    file_undo.snapshot_before, normalized_path
+                )
             file_descriptor = None
             if restricted:
                 if current_workspace_root is not None:
@@ -539,12 +554,20 @@ class FileWriteTool(FunctionTool):
                     "Error writing file: "
                     f"{error_detail or 'unknown filesystem write error'}"
                 )
-            return f"File written successfully: {normalized_path}"
+            message = f"File written successfully: {normalized_path}"
+            if track_change:
+                return await file_undo.chatui_tool_result(
+                    message, event, normalized_path, before, current_workspace_root
+                )
+            return message
         except PermissionError as exc:
             return f"Error: {exc}"
         except Exception as exc:
             logger.error(f"Error writing file: {exc}")
             return f"Error writing file: {exc}"
+        finally:
+            if undo_lock is not None:
+                undo_lock.release()
 
 
 @dataclass
@@ -593,6 +616,7 @@ class FileEditTool(FunctionTool):
         current_workspace_root = (
             await workspace_root_for_context(context) if local_env else None
         )
+        undo_lock = None
         try:
             normalized_path = (
                 _normalize_rw_path(
@@ -623,6 +647,18 @@ class FileEditTool(FunctionTool):
                 context.context.context,
                 context.context.event.unified_msg_origin,
             )
+            # ChatUI change preview / undo (local runtime on webchat only).
+            event = context.context.event
+            track_change = local_env and event.get_platform_name() == "webchat"
+            if track_change:
+                # Snapshot, write and record under the file's lock, so a
+                # parallel write or undo of the same file cannot slip in.
+                lock = file_undo.path_lock(normalized_path)
+                await lock.acquire()
+                undo_lock = lock
+                before = await asyncio.to_thread(
+                    file_undo.snapshot_before, normalized_path
+                )
             file_descriptor = None
             if restricted:
                 file_descriptor = open_file_in_allowed_roots(
@@ -668,15 +704,23 @@ class FileEditTool(FunctionTool):
                 )
             replacements = int(result.get("replacements", 0) or 0)
             mode_text = "all matches" if replace_all else "first match"
-            return (
+            message = (
                 f"Edited {normalized_path}. "
                 f"Replaced {replacements} occurrence(s) using {mode_text} mode."
             )
+            if track_change:
+                return await file_undo.chatui_tool_result(
+                    message, event, normalized_path, before, current_workspace_root
+                )
+            return message
         except PermissionError as exc:
             return f"Error: {exc}"
         except Exception as exc:
             logger.error(f"Error editing file: {exc}")
             return f"Error editing file: {exc}"
+        finally:
+            if undo_lock is not None:
+                undo_lock.release()
 
 
 @dataclass
