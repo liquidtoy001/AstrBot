@@ -227,3 +227,33 @@ export function spawnedAgentIds(parts: unknown): string[] {
   }
   return ids;
 }
+
+/**
+ * Map each reply to delivered sub-agent results to the reply that started
+ * those sub-agents, so ChatUI shows both in one bubble. A user message or any
+ * other reply in between ends the group.
+ */
+export function subagentFollowUpRoots(
+  records: Array<{
+    content?: { type?: string; message?: unknown; subagentResults?: string[] };
+  }>,
+): Map<number, number> {
+  const roots = new Map<number, number>();
+  let root = -1;
+  let spawned = new Set<string>();
+  records.forEach((record, index) => {
+    if (record.content?.type !== "bot") {
+      root = -1;
+      return;
+    }
+    const results = record.content.subagentResults;
+    if (root >= 0 && results?.some((id) => spawned.has(id))) {
+      roots.set(index, root);
+    } else {
+      root = index;
+      spawned = new Set();
+    }
+    for (const id of spawnedAgentIds(record.content.message)) spawned.add(id);
+  });
+  return roots;
+}
