@@ -38,6 +38,8 @@ Ask the main agent to delegate a task, for example: “Have a subagent review th
 
 The configuration dialog manages saved agents; ask the main agent to check or stop running tasks. Subagents cannot create further subagents.
 
+In ChatUI, a reply that started subagents shows one chip per subagent below it: a star in that subagent's color, its model (or, when it follows the main agent's model, its configuration or session name), and whether it is queued, working, done, stopped, or not finished. The chips refresh while a subagent runs. Select a chip to see its state, steps, run time, configuration, configured model, task, and result.
+
 Delegated input supports text, images, and file references. Images from the original user message are not forwarded automatically. Follow-up instructions retain the subagent's history; in the built-in runtime, follow-up images and files are passed as text references.
 
 ## Restart and conversation behavior
