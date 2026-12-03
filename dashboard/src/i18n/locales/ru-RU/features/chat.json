@@ -320,5 +320,26 @@
     },
     "configureModels": "Настроить модели",
     "details": "Подробнее"
+  },
+  "subagents": {
+    "activity": {
+      "queued": "в очереди",
+      "running": "работает",
+      "done": "готово",
+      "stopped": "остановлен",
+      "failed": "не завершён"
+    },
+    "states": {
+      "pending": "В очереди",
+      "running": "Выполняется",
+      "completed": "Завершён",
+      "failed": "Ошибка",
+      "cancelled": "Остановлен",
+      "timed_out": "Тайм-аут",
+      "interrupted": "Прерван"
+    },
+    "steps": "Шаги: {count}",
+    "task": "Задача: ",
+    "result": "Результат: "
   }
 }

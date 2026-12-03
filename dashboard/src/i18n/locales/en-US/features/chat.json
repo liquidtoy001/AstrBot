@@ -321,5 +321,26 @@
     },
     "configureModels": "Configure models",
     "details": "View details"
+  },
+  "subagents": {
+    "activity": {
+      "queued": "queued",
+      "running": "working",
+      "done": "done",
+      "stopped": "stopped",
+      "failed": "not finished"
+    },
+    "states": {
+      "pending": "Queued",
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Stopped",
+      "timed_out": "Timed out",
+      "interrupted": "Interrupted"
+    },
+    "steps": "Steps: {count}",
+    "task": "Task: ",
+    "result": "Result: "
   }
 }

@@ -1975,6 +1975,27 @@
         "description": "**Required scope:** `chat`"
       }
     },
+    "/api/v1/chat/sessions/{session_id}/subagents": {
+      "get": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "List sub-agents of a ChatUI conversation",
+        "operationId": "listChatSubagents",
+        "x-astrbot-scope": "chat",
+        "description": "Sub-agent sessions started by the current conversation of this ChatUI\nsession, newest first: state, task, result, steps, agent configuration\nname and configured model of each, plus the server clock for elapsed\ntimes. Only the session's owner can list them.\n\n**Required scope:** `chat`",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SessionId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          }
+        }
+      }
+    },
     "/api/v1/chat/runs/{run_id}/stream": {
       "get": {
         "tags": [

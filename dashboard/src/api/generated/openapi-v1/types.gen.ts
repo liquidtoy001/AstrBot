@@ -1625,6 +1625,16 @@ export type StopChatSessionResponse = (SuccessEnvelope);
 
 export type StopChatSessionError = unknown;
 
+export type ListChatSubagentsData = {
+    path: {
+        session_id: string;
+    };
+};
+
+export type ListChatSubagentsResponse = (SuccessEnvelope);
+
+export type ListChatSubagentsError = unknown;
+
 export type ResumeChatRunData = {
     path: {
         run_id: string;

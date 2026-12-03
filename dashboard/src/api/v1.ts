@@ -873,6 +873,11 @@ export const chatApi = {
       openApiV1.stopChatSession({ path: { session_id: sessionId } }),
     );
   },
+  listSubagents(sessionId: string) {
+    return typed<{ agents: any[]; server_time: number }>(
+      openApiV1.listChatSubagents({ path: { session_id: sessionId } }),
+    );
+  },
   updateMessage(
     sessionId: string,
     messageId: string | number,

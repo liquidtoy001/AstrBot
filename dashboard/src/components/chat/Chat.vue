@@ -697,6 +697,10 @@ import ChatUILogo from "@/components/chat/ChatUILogo.vue";
 import type { RegenerateModelSelection } from "@/components/chat/RegenerateMenu.vue";
 import ChatLoadError from "@/components/chat/ChatLoadError.vue";
 import ThreadPanel from "@/components/chat/ThreadPanel.vue";
+import {
+  spawnedAgentIds,
+  useSessionSubagentsPolling,
+} from "@/composables/useSessionSubagents";
 import ChatWorkbench from "@/components/chat/ChatWorkbench.vue";
 import { workbenchChatKey } from "@/utils/chatViews";
 import { chatPreferences } from "@/utils/chatPreferences";
@@ -1029,6 +1033,22 @@ const {
     }
   },
 });
+
+// Poll the conversation's sub-agents for the chips under replies, only once
+// a loaded reply has started one.
+useSessionSubagentsPolling(
+  computed(() =>
+    currSessionId.value &&
+    activeMessages.value.some(
+      (record) => spawnedAgentIds(record.content?.message).length,
+    )
+      ? currSessionId.value
+      : null,
+  ),
+  computed(() =>
+    Boolean(currSessionId.value && isSessionRunning(currSessionId.value)),
+  ),
+);
 
 function handleButtonClick(payload: {
   message: ChatRecord;

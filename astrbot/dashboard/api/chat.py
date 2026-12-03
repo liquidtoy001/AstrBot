@@ -476,6 +476,16 @@ async def stop_chat_session(
     return await _run(lambda: service.stop_session(auth.username, session_id))
 
 
+@router.get("/chat/sessions/{session_id}/subagents")
+async def list_chat_subagents(
+    session_id: str,
+    auth: AuthContext = Depends(require_chat_scope),
+    service: ChatService = Depends(get_service),
+):
+    """List the sub-agents of the caller's own conversation, newest first."""
+    return await _run(lambda: service.list_subagents(auth.username, session_id))
+
+
 @router.get("/chat/runs/{run_id}/stream")
 async def resume_chat_run(
     run_id: str,

@@ -168,6 +168,7 @@ Use chat capabilities and manage ChatUI sessions and projects.
 | `PATCH` | `/api/v1/chat/sessions/{session_id}/messages/{message_id}` | — |
 | `POST` | `/api/v1/chat/sessions/{session_id}/messages/{message_id}/regenerate` | — |
 | `POST` | `/api/v1/chat/sessions/{session_id}/stop` | — |
+| `GET` | `/api/v1/chat/sessions/{session_id}/subagents` | — |
 | `POST` | `/api/v1/chat/threads` | — |
 | `GET` | `/api/v1/chat/threads/{thread_id}` | — |
 | `DELETE` | `/api/v1/chat/threads/{thread_id}` | — |

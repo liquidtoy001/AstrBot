@@ -354,6 +354,11 @@
             </MessageContentTransition>
           </div>
 
+          <SubagentChips
+            v-if="variant === 'main' && !isUserMessage(msg)"
+            :agent-ids="spawnedAgentIds(msg.content?.message)"
+          />
+
           <div v-if="showMessageMeta(msg, msgIndex)" class="message-meta">
             <span v-if="isUserMessage(msg) && msg.created_at">{{
               formatTime(msg.created_at)
@@ -577,6 +582,8 @@ import type {
 } from "@/composables/useMessages";
 import { useI18n, useModuleI18n } from "@/i18n/composables";
 import { copyToClipboard } from "@/utils/clipboard";
+import SubagentChips from "@/components/chat/message_list_comps/SubagentChips.vue";
+import { spawnedAgentIds } from "@/composables/useSessionSubagents";
 
 const props = withDefaults(
   defineProps<{

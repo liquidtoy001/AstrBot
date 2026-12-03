@@ -5442,3 +5442,20 @@ async def test_session_auth_rejects_scoped_asset_token(asgi_client, asgi_app):
         asgi_app.state.services.backups.prepare_download(
             filename="sample.zip", token=asset_token, jwt_secret=JWT_SECRET
         )
+
+
+@pytest.mark.asyncio
+async def test_chat_subagents_require_login_and_session_owner(
+    asgi_client, asgi_app, temp_db
+):
+    await temp_db.initialize()
+    await temp_db.create_platform_session(
+        creator="someone-else", session_id="private-subagents"
+    )
+    asgi_app.state.services.chat.db = temp_db
+    url = "/api/v1/chat/sessions/private-subagents/subagents"
+    anonymous = await asgi_client.get(url)
+    assert anonymous.status_code == 401
+    foreign = await asgi_client.get(url, headers=_jwt_headers())
+    assert foreign.json()["status"] == "error"
+    assert "Permission denied" in foreign.json()["message"]

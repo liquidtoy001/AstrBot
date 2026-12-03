@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 import uuid
 from collections.abc import AsyncIterator
 from copy import deepcopy
@@ -14,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from astrbot.core import logger, sp
+from astrbot.core.astr_agent_runtime.subagents.store import AgentScope
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.db import BaseDatabase
 from astrbot.core.db.conversation import ContextUnavailableError
@@ -1526,6 +1528,56 @@ class ChatService:
         unified_msg_origin = build_webchat_unified_msg_origin(session)
         stopped_count = active_event_registry.request_agent_stop_all(unified_msg_origin)
         return {"stopped_count": stopped_count}
+
+    async def list_subagents(self, username: str, session_id: str) -> dict:
+        """List the sub-agents started by the current conversation of a session.
+
+        Args:
+            username: Dashboard user; must own the session.
+            session_id: ChatUI session ID.
+
+        Returns:
+            The agents newest first, each with its state, task, result, steps,
+            agent configuration name and the model it is configured to run on,
+            plus the server clock for elapsed-time display.
+
+        Raises:
+            ChatServiceError: If the session is missing or owned by someone else.
+        """
+        session = await self.db.get_platform_session_by_id(session_id)
+        if not session:
+            raise ChatServiceError(f"Session {session_id} not found")
+        if session.creator != username:
+            raise ChatServiceError("Permission denied")
+        core = self.core_lifecycle
+        umo = build_webchat_unified_msg_origin(session)
+        conversation_id = await core.conversation_manager.get_curr_conversation_id(umo)
+        if core.subagents is None or not conversation_id:
+            return {"agents": [], "server_time": time.time()}
+        config_names = {c.config_id: c.name for c in await core.agent_configs.list()}
+        agents = []
+        for agent in core.subagents.store.list(AgentScope(umo, conversation_id)):
+            item = agent.describe(result=True)
+            config_id = agent.options.get("config_id")
+            # Only a configured model is known here; without one the agent
+            # follows the main agent's model, and ChatUI shows its name instead.
+            provider_id = (
+                agent.options.get("config", {}).get("model", {}).get("provider_id")
+                or None
+            )
+            provider = core.provider_manager.inst_map.get(provider_id or "")
+            item.update(
+                config_id=config_id,
+                config_name=config_names.get(config_id),
+                provider_id=provider_id,
+                model=provider.get_model() if provider else None,
+            )
+            for key in ("task", "result", "error"):
+                if isinstance(item.get(key), str):
+                    item[key] = item[key][:500]
+            agents.append(item)
+        agents.sort(key=lambda item: item["created_at"], reverse=True)
+        return {"agents": agents, "server_time": time.time()}
 
     async def stop_session_from_dashboard_payload(
         self,

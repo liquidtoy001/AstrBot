@@ -321,5 +321,26 @@
     },
     "configureModels": "モデルを設定",
     "details": "詳細を表示"
+  },
+  "subagents": {
+    "activity": {
+      "queued": "待機中",
+      "running": "作業中",
+      "done": "完了",
+      "stopped": "停止済み",
+      "failed": "未完了"
+    },
+    "states": {
+      "pending": "待機中",
+      "running": "実行中",
+      "completed": "完了",
+      "failed": "失敗",
+      "cancelled": "停止済み",
+      "timed_out": "タイムアウト",
+      "interrupted": "中断"
+    },
+    "steps": "{count} ステップ",
+    "task": "タスク：",
+    "result": "結果："
   }
 }
