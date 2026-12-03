@@ -5492,3 +5492,43 @@ async def test_permission_mode_rejects_unowned_session(
         permission_mode.set_conversation_permission_mode(
             "webchat!fastapi-v1-test!forbidden", None
         )
+
+
+@pytest.mark.asyncio
+async def test_v1_chat_file_change_undo_route(
+    asgi_client: httpx.AsyncClient, tmp_path, monkeypatch
+):
+    """Undo restores the file once and refuses when the file changed since."""
+    from astrbot.core.astr_agent_runtime.tools.computer_tools import file_undo
+
+    monkeypatch.setattr(file_undo, "_journal_dir", lambda: tmp_path / "journal")
+    owner = ("fastapi-v1-test", "webchat!fastapi-v1-test!conv-1")
+    target = tmp_path / "a.txt"
+
+    def record(before: str, after: str) -> str:
+        target.write_text(before, encoding="utf-8")
+        snapshot = file_undo.snapshot_before(str(target))
+        target.write_text(after, encoding="utf-8")
+        return file_undo.record_change(str(target), snapshot, *owner)["change_id"]
+
+    change_id = record("before\n", "after\n")
+    url = f"/api/v1/chat/file-changes/{change_id}/undo"
+    unauthenticated = await asgi_client.post(url)
+    undone = await asgi_client.post(url, headers=_jwt_headers())
+    repeated = await asgi_client.post(url, headers=_jwt_headers())
+
+    assert unauthenticated.status_code == 401
+    assert undone.status_code == 200
+    assert target.read_text(encoding="utf-8") == "before\n"
+    assert repeated.status_code == 409
+
+    change_id = record("before\n", "agent\n")
+    target.write_text("user edit\n", encoding="utf-8")
+    refused = await asgi_client.post(
+        f"/api/v1/chat/file-changes/{change_id}/undo", headers=_jwt_headers()
+    )
+
+    assert refused.status_code == 409
+    assert refused.json()["data"]["reason"] == "changed"
+    assert repeated.json()["data"]["reason"] == "not_found"
+    assert target.read_text(encoding="utf-8") == "user edit\n"

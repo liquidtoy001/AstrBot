@@ -42,6 +42,7 @@ def _make_context(
         role=role,
         unified_msg_origin=umo,
         get_sender_id=lambda: "user-1",
+        get_platform_name=lambda: "test",
     )
     astr_ctx = SimpleNamespace(context=config_holder, event=event)
     return ContextWrapper(context=astr_ctx)
@@ -1202,3 +1203,60 @@ async def test_file_edit_still_decodes_escapes_when_the_text_does_not_match(
 
     assert "Replaced 1 occurrence" in result
     assert (workspace / "notes.txt").read_text(encoding="utf-8") == "alpha\ngamma\n"
+
+
+@pytest.mark.asyncio
+async def test_webchat_file_write_returns_a_preview_and_only_its_owner_can_undo(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+):
+    from astrbot.core.astr_agent_runtime.tools.computer_tools import file_undo
+
+    workspace = _setup_local_fs_tools(monkeypatch, tmp_path)
+    monkeypatch.setattr(file_undo, "_journal_dir", lambda: tmp_path / "journal")
+    context = _make_context()
+    context.context.event.get_platform_name = lambda: "webchat"
+    context.context.event.session_id = "webchat!user-1!conv-1"
+    write = fs_tools.FileWriteTool()
+    await write.call(context, path="a.txt", content="a\nb\nc\nd\n")
+
+    result = await write.call(context, path="a.txt", content="A\nb\nc\nD\n")
+
+    # The model sees the text result; the preview is structured content with
+    # one block per change.
+    assert result.content[0].text.startswith("File written successfully")
+    change = result.structuredContent["file_change"]
+    assert change["path"] == "a.txt"
+    assert (change["added_count"], change["removed_count"]) == (2, 2)
+    assert change["hunks"] == [
+        {"start_line": 1, "removed": ["a"], "added": ["A"]},
+        {"start_line": 4, "removed": ["d"], "added": ["D"]},
+    ]
+    assert await file_undo.undo_change(change["change_id"], "user-2") == "not_owner"
+    assert (workspace / "a.txt").read_text(encoding="utf-8") == "A\nb\nc\nD\n"
+    assert await file_undo.undo_change(change["change_id"], "user-1") is None
+    assert (workspace / "a.txt").read_text(encoding="utf-8") == "a\nb\nc\nd\n"
+
+
+def test_file_change_preview_of_repeated_lines_is_exact(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+):
+    from astrbot.core.astr_agent_runtime.tools.computer_tools import file_undo
+
+    monkeypatch.setattr(file_undo, "_journal_dir", lambda: tmp_path / "journal")
+    target = tmp_path / "a.txt"
+    lines = ["same"] * 8000
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    before = file_undo.snapshot_before(str(target))
+    lines[4000] = "changed"
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # Thousands of identical lines are slow for difflib and make it give up
+    # on matching them; only the changed region is compared.
+    change = file_undo.record_change(str(target), before, "u", "webchat!u!c")
+
+    assert (change["added_count"], change["removed_count"]) == (1, 1)
+    assert change["hunks"] == [
+        {"start_line": 4001, "removed": ["same"], "added": ["changed"]}
+    ]

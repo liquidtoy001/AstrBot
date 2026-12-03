@@ -243,3 +243,59 @@ async def test_failed_turn_preserves_error_identity_and_partial_reply(
     else:
         assert chains[-1].type is None
         assert "Failure detail" in chains[-1].get_plain_text()
+
+
+@pytest.mark.asyncio
+async def test_webchat_tool_result_carries_the_file_change_preview_into_history():
+    import json
+    from datetime import UTC, datetime
+
+    from astrbot.core.agent.events import ToolFinished, TurnStatus
+    from astrbot.dashboard.services.chat_service import BotMessageAccumulator
+
+    preview = {"path": "a.txt", "undoable": True, "change_id": "0" * 32}
+    sent = []
+
+    async def send(chain):
+        sent.append(chain)
+
+    event = SimpleNamespace(
+        get_platform_name=lambda: "webchat",
+        send=send,
+        trace=SimpleNamespace(record=lambda *a, **k: None),
+    )
+    at = datetime(2026, 1, 1, tzinfo=UTC)
+
+    async def events():
+        yield SimpleNamespace(
+            payload=ToolStarted(
+                execution_id="e1", call_id="call_1", name="write", arguments={}
+            ),
+            created_at=at,
+        )
+        yield SimpleNamespace(
+            payload=ToolFinished(
+                execution_id="e1",
+                call_id="call_1",
+                status=TurnStatus.COMPLETED,
+                structured_result={"file_change": preview},
+            ),
+            created_at=at,
+        )
+
+    turn = SimpleNamespace(input=SimpleNamespace(event=event), events=events)
+    [chain async for chain in present_turn(turn, streaming=False)]
+
+    result = next(c for c in sent if c.type == "tool_call_result").chain[0].data
+    assert result["file_change"] == preview
+    accumulator = BotMessageAccumulator()
+    accumulator.add_plain(
+        json.dumps({"id": "call_1", "name": "write", "ts": 1}),
+        chain_type="tool_call",
+        streaming=False,
+    )
+    accumulator.add_plain(
+        json.dumps(result), chain_type="tool_call_result", streaming=False
+    )
+    saved = accumulator.build_message_parts()[0]["tool_calls"][0]
+    assert saved["file_change"] == preview
