@@ -25,9 +25,12 @@ for (const [animated, reduced, moving] of [
   [true, true, false],
   [true, false, true],
 ]) {
-  test(`logo: animated=${animated}, reduced motion=${reduced}`, () => {
+  test(`logo: animated=${animated}, reduced motion=${reduced}`, async () => {
     const logo = mountLogo(animated, reduced);
     try {
+      // The PR version starts moving 300 ms into a reply, so a short reply
+      // never animates; look after that delay.
+      await new Promise((resolve) => setTimeout(resolve, 350));
       const count = (...types) =>
         logo.findAll((node) => types.includes(node.type)).length;
       const svgs = logo.findAll((node) => node.type === "svg");
