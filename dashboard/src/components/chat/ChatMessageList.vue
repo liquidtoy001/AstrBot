@@ -7,7 +7,7 @@
     <div class="messages-list">
       <div
         v-for="(msg, msgIndex) in messages"
-        :key="msg.id || `${msgIndex}-${msg.created_at || ''}`"
+        :key="rowKey(msg, msgIndex)"
         class="message-row"
         :class="[
           isUserMessage(msg) ? 'from-user' : 'from-bot',
@@ -758,6 +758,23 @@ function groupRecords(messageIndex: number) {
     followUpRoots.value.get(messageIndex) ?? messageIndex,
     messageIndex + 1,
   );
+}
+
+// A reply gets its saved id when it ends, and history may then replace it
+// with the saved copy. Keep the row's first key through both, so the row (and
+// its avatar finishing its animation) is not re-created.
+const rowKeyByRecord = new WeakMap<ChatRecord, string>();
+const rowKeyById = new Map<string, string>();
+function rowKey(message: ChatRecord, messageIndex: number) {
+  const id = message.id == null || message.id === "" ? "" : String(message.id);
+  const key =
+    rowKeyByRecord.get(message) ||
+    (id && rowKeyById.get(id)) ||
+    id ||
+    `${messageIndex}-${message.created_at || ""}`;
+  rowKeyByRecord.set(message, key);
+  if (id) rowKeyById.set(id, key);
+  return key;
 }
 
 function isMessageStreaming(message: ChatRecord, messageIndex: number) {
