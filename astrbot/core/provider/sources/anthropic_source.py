@@ -46,10 +46,6 @@ FAST_MODE_MODEL_RE = re.compile(r"claude-(opus-5-5|fable-5-2|mythos-5-2)(?![-.]?
 )
 class ProviderAnthropic(Provider):
     _PROMPT_CACHE_CONTROL = {"type": "ephemeral"}
-    _MAX_CACHE_BREAKPOINTS = 4
-    _CACHEABLE_BLOCK_TYPES = frozenset(
-        {"text", "image", "document", "tool_use", "tool_result"}
-    )
 
     @staticmethod
     def _ensure_usable_response(
@@ -247,7 +243,13 @@ class ProviderAnthropic(Provider):
         """
         system_prompt = ""
         new_messages = []
-        for message in messages:
+        # The Messages API has no audio input block. Audio in the current user
+        # message gets the full hint; older turns keep a short placeholder so
+        # the model is not told again on every request.
+        current_user_index = max(
+            (i for i, m in enumerate(messages) if m["role"] == "user"), default=-1
+        )
+        for index, message in enumerate(messages):
             if message["role"] == "system":
                 system_prompt = message["content"] or "<empty system prompt>"
             elif message["role"] == "assistant":
@@ -367,7 +369,9 @@ class ProviderAnthropic(Provider):
                             converted_content.append(
                                 {
                                     "type": "text",
-                                    "text": "[Audio Attachment]",
+                                    "text": AUDIO_NOT_RECEIVED_HINT
+                                    if index == current_user_index
+                                    else "[Audio Attachment]",
                                 }
                             )
                         else:
@@ -566,84 +570,14 @@ class ProviderAnthropic(Provider):
         return {"type": "auto"}
 
     @classmethod
-    def _apply_explicit_prompt_cache_breakpoints(
-        cls, payloads: dict, extra_tools: list | None = None
-    ) -> None:
-        """Mark the system prompt and the conversation tail as cache breakpoints.
-
-        The system breakpoint caches the tool definitions and system prompt.
-        The tail breakpoint caches the whole conversation so far, so the next
-        request (a tool result or the next user turn) reads the history from
-        the cache instead of paying for it again. Only cache markers are
-        added; the content sent to the model is unchanged.
-
-        Args:
-            payloads: Anthropic request payload, modified in place.
-            extra_tools: Tool definitions supplied through the SDK extra body.
-        """
+    def _apply_explicit_prompt_cache_breakpoints(cls, payloads: dict) -> None:
         system_blocks = payloads.get("system")
-        messages = payloads.get("messages")
-        tools = extra_tools if isinstance(extra_tools, list) else payloads.get("tools")
-        blocks = [
-            *(system_blocks if isinstance(system_blocks, list) else []),
-            *(tools if isinstance(tools, list) else []),
-            *(
-                part
-                for message in (messages if isinstance(messages, list) else [])
-                if isinstance(message, dict)
-                and isinstance(message.get("content"), list)
-                for part in message["content"]
-            ),
-        ]
-        # The API's four-breakpoint budget includes tool definitions.
-        count = sum(
-            isinstance(block, dict) and "cache_control" in block for block in blocks
-        )
-        if count >= cls._MAX_CACHE_BREAKPOINTS:
+        if not isinstance(system_blocks, list) or not system_blocks:
             return
-        if isinstance(system_blocks, list) and system_blocks:
-            last_block = system_blocks[-1]
-            if isinstance(last_block, dict) and "cache_control" not in last_block:
-                last_block["cache_control"] = dict(cls._PROMPT_CACHE_CONTROL)
-                count += 1
-        if (
-            count >= cls._MAX_CACHE_BREAKPOINTS
-            or not isinstance(messages, list)
-            or not messages
-        ):
-            return
-        last_message = messages[-1]
-        if not isinstance(last_message, dict):
-            return
-        content = last_message.get("content")
-        if isinstance(content, str):
-            if content:
-                last_message["content"] = [
-                    {
-                        "type": "text",
-                        "text": content,
-                        "cache_control": dict(cls._PROMPT_CACHE_CONTROL),
-                    }
-                ]
-            return
-        if not isinstance(content, list):
-            return
-        for index in range(len(content) - 1, -1, -1):
-            block = content[index]
-            if not isinstance(block, dict) or "cache_control" in block:
-                return
-            if block.get("type") in cls._CACHEABLE_BLOCK_TYPES and (
-                block.get("type") != "text" or block.get("text")
-            ):
-                # A new list and block dict keep the marker out of the
-                # caller's message history.
-                content = list(content)
-                content[index] = {
-                    **block,
-                    "cache_control": dict(cls._PROMPT_CACHE_CONTROL),
-                }
-                last_message["content"] = content
-                return
+
+        last_block = system_blocks[-1]
+        if isinstance(last_block, dict) and "cache_control" not in last_block:
+            last_block["cache_control"] = dict(cls._PROMPT_CACHE_CONTROL)
 
     async def _query(
         self,
@@ -686,10 +620,9 @@ class ProviderAnthropic(Provider):
 
         if "max_tokens" not in payloads:
             payloads["max_tokens"] = 65536
+        self._apply_explicit_prompt_cache_breakpoints(payloads)
         self._apply_thinking_config(payloads)
         self._sanitize_assistant_messages(payloads)
-        # Mark the final, sanitized blocks so a dropped block cannot take a marker.
-        self._apply_explicit_prompt_cache_breakpoints(payloads, extra_body.get("tools"))
 
         try:
             async with chat_request(
@@ -820,10 +753,9 @@ class ProviderAnthropic(Provider):
 
         if "max_tokens" not in payloads:
             payloads["max_tokens"] = 65536
+        self._apply_explicit_prompt_cache_breakpoints(payloads)
         self._apply_thinking_config(payloads)
         self._sanitize_assistant_messages(payloads)
-        # Mark the final, sanitized blocks so a dropped block cannot take a marker.
-        self._apply_explicit_prompt_cache_breakpoints(payloads, extra_body.get("tools"))
 
         async with chat_request(
             self,
@@ -1186,8 +1118,6 @@ class ProviderAnthropic(Provider):
         elif image_urls:
             # 如果没有文本但有图片，添加占位文本
             content.append({"type": "text", "text": "[Image]"})
-        elif audio_urls:
-            content.append({"type": "text", "text": "[Audio]"})
         elif extra_user_content_parts:
             # 如果只有额外内容块，也需要添加占位文本
             content.append({"type": "text", "text": " "})
