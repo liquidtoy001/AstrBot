@@ -17,3 +17,7 @@
 - Drag a conversation, including one in the **Pinned** group, onto a project in the sidebar to move it there; a conversation inside a project can be dragged to another project, or back to the **Conversations** list to leave its project. After a move the Agent uses the new project's workspace; files in the previous workspace are not moved.
 - 删除项目后，其中的对话立即出现在「对话」列表里（此前要刷新页面才出现）。
 - After a project is deleted, its conversations appear in the **Conversations** list right away (previously only after reloading the page).
+
+- ChatUI 项目新增一级会话分组的后端：新表 `chatui_project_groups`，`session_project_relations` 新增可为空的 `group_id` 列（启动时自动添加，已有对话留在项目根目录）。新接口：`GET/POST /api/v1/chat/projects/{project_id}/groups`、`PATCH/DELETE /api/v1/chat/projects/{project_id}/groups/{group_id}`、`PUT /api/v1/chat/projects/{project_id}/sessions/{session_id}/group`；项目会话列表返回 `group_id`。删除分组时其中的对话回到项目根目录，删除项目时一并删除分组。备份包含分组。
+- Backend for one level of conversation groups inside ChatUI projects: a new `chatui_project_groups` table and a nullable `group_id` column on `session_project_relations` (added on startup; existing conversations stay at the project root). New endpoints: `GET/POST /api/v1/chat/projects/{project_id}/groups`, `PATCH/DELETE /api/v1/chat/projects/{project_id}/groups/{group_id}` and `PUT /api/v1/chat/projects/{project_id}/sessions/{session_id}/group`; project session lists return `group_id`. Deleting a group returns its conversations to the project root, and deleting a project deletes its groups. Backups include groups.
+
