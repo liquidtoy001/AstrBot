@@ -216,6 +216,13 @@
     "loadingSessions": "会話を読み込み中…",
     "noSessions": "このプロジェクトには会話がありません",
     "noProjects": "プロジェクトがありません",
+    "newGroup": "グループを作成",
+    "renameGroup": "グループ名を変更",
+    "deleteGroup": "グループを削除",
+    "groupName": "グループ名",
+    "confirmDeleteGroup": "グループ「{name}」を削除しますか？中の会話はプロジェクトに残り、削除されません。",
+    "moveToGroup": "グループへ移動",
+    "noGroup": "グループなし",
     "confirmDelete": "プロジェクト「{title}」を削除しますか？プロジェクト内の会話は削除されません。"
   },
   "workspaceFiles": {

@@ -988,6 +988,42 @@ export const chatApi = {
       openApiV1.removeChatProjectSession({ path: { session_id: sessionId } }),
     );
   },
+  listProjectGroups(projectId: string) {
+    return typed<any>(
+      openApiV1.listChatProjectGroups({ path: { project_id: projectId } }),
+    );
+  },
+  createProjectGroup(projectId: string, name: string) {
+    return typed<any>(
+      openApiV1.createChatProjectGroup({
+        path: { project_id: projectId },
+        body: { name },
+      }),
+    );
+  },
+  renameProjectGroup(projectId: string, groupId: string, name: string) {
+    return typed<any>(
+      openApiV1.renameChatProjectGroup({
+        path: { project_id: projectId, group_id: groupId },
+        body: { name },
+      }),
+    );
+  },
+  deleteProjectGroup(projectId: string, groupId: string) {
+    return typed<any>(
+      openApiV1.deleteChatProjectGroup({
+        path: { project_id: projectId, group_id: groupId },
+      }),
+    );
+  },
+  setProjectSessionGroup(projectId: string, sessionId: string, groupId: string | null) {
+    return typed<any>(
+      openApiV1.setChatProjectSessionGroup({
+        path: { project_id: projectId, session_id: sessionId },
+        body: { group_id: groupId },
+      }),
+    );
+  },
 };
 
 export const fileApi = {

@@ -37,21 +37,21 @@
         v-for="project in projects"
         :key="project.project_id"
         @dragover="handleSessionDragOver($event, project.project_id)"
-        @dragleave="dropProjectId = null"
-        @drop.prevent="handleSessionDrop($event, project.project_id)"
+        @dragleave="dropTarget = null"
+        @drop.prevent="handleSessionDrop($event, project.project_id, null)"
       >
         <div
           class="project-row project-item"
           :class="{
             active: selectedProjectId === project.project_id,
-            'drop-target': dropProjectId === project.project_id,
+            'drop-target': dropTarget === project.project_id,
           }"
           role="button"
           tabindex="0"
           @click="handleProjectClick(project)"
           @keydown.enter="handleProjectClick(project)"
           @keydown.space.prevent="handleProjectClick(project)"
-          @contextmenu.prevent="openProjectMenu($event, project)"
+          @contextmenu.prevent="openProjectMenu($event, project, null)"
         >
           <span class="project-emoji">{{ project.emoji || "📁" }}</span>
           <span class="project-title-wrap">
@@ -104,73 +104,122 @@
             >
               {{ tm("project.loadingSessions") }}
             </div>
-            <template v-else-if="projectSessionList(project.project_id).length">
-              <div
-                v-for="session in projectSessionList(project.project_id)"
-                :key="session.session_id"
-                class="project-session-row"
-                :class="{ active: activeSessionId === session.session_id }"
-                role="button"
-                tabindex="0"
-                draggable="true"
-                @dragstart="
-                  $event.dataTransfer?.setData(
-                    SESSION_DRAG_TYPE,
-                    session.session_id,
-                  )
-                "
-                @click="$emit('selectSession', session.session_id)"
-                @keydown.enter="$emit('selectSession', session.session_id)"
-                @keydown.space.prevent="$emit('selectSession', session.session_id)"
-                @contextmenu.prevent="
-                  $emit('sessionMenu', $event, session, project.project_id)
-                "
+            <template v-else-if="projectRows(project.project_id).length">
+              <template
+                v-for="row in projectRows(project.project_id)"
+                :key="row.group?.group_id || row.session?.session_id"
               >
-                <span class="project-session-title">
-                  {{ sessionTitle(session) }}
-                </span>
-                <Pin
-                  v-if="session.pinned"
-                  :size="13"
-                  class="project-pin-mark"
-                  aria-hidden="true"
-                />
-                <span class="project-session-actions" @click.stop>
-                  <v-btn
-                    icon
-                    size="x-small"
-                    variant="text"
-                    class="project-action-btn"
-                    :title="tm('conversation.edit')"
-                    @click="
-                      $emit(
-                        'editSessionTitle',
-                        session.session_id,
-                        session.display_name || '',
-                      )
-                    "
-                  >
-                    <Pencil :size="15" />
-                  </v-btn>
-                  <v-btn
-                    icon
-                    size="x-small"
-                    variant="text"
-                    class="project-action-btn"
-                    :title="tm('actions.deleteChat')"
-                    @click="handleDeleteSession(project.project_id, session)"
-                  >
-                    <Trash2 :size="15" />
-                  </v-btn>
-                </span>
-                <v-progress-circular
-                  v-if="sessionRunning(session.session_id)"
-                  class="project-session-progress"
-                  indeterminate
-                  size="14"
-                  width="2"
-                />
-              </div>
+                <!-- A conversation dropped on a group, or on a conversation in
+                     it, moves into that group. -->
+                <div
+                  v-if="row.group"
+                  class="project-group-row"
+                  :class="{ 'drop-target': dropTarget === row.group.group_id }"
+                  role="button"
+                  tabindex="0"
+                  :aria-expanded="!isGroupCollapsed(row.group.group_id)"
+                  @click="toggleGroup(row.group.group_id)"
+                  @keydown.enter="toggleGroup(row.group.group_id)"
+                  @keydown.space.prevent="toggleGroup(row.group.group_id)"
+                  @contextmenu.prevent="openProjectMenu($event, project, row.group)"
+                  @dragover.stop="
+                    handleSessionDragOver($event, row.group.group_id)
+                  "
+                  @drop.stop.prevent="
+                    handleSessionDrop($event, project.project_id, row.group.group_id)
+                  "
+                >
+                  <ChevronRight
+                    v-if="isGroupCollapsed(row.group.group_id)"
+                    :size="14"
+                    class="project-chevron"
+                  />
+                  <ChevronDown v-else :size="14" class="project-chevron" />
+                  <span class="project-group-name">{{ row.group.name }}</span>
+                  <span class="project-group-count">{{ row.count }}</span>
+                </div>
+                <div
+                  v-else-if="row.session"
+                  class="project-session-row"
+                  :class="{
+                    active: activeSessionId === row.session.session_id,
+                    'in-group': row.session.group_id,
+                  }"
+                  role="button"
+                  tabindex="0"
+                  draggable="true"
+                  @dragstart="
+                    $event.dataTransfer?.setData(
+                      SESSION_DRAG_TYPE,
+                      row.session.session_id,
+                    )
+                  "
+                  @click="$emit('selectSession', row.session.session_id)"
+                  @keydown.enter="$emit('selectSession', row.session.session_id)"
+                  @keydown.space.prevent="$emit('selectSession', row.session.session_id)"
+                  @dragover.stop="
+                    handleSessionDragOver(
+                      $event,
+                      row.session.group_id || project.project_id,
+                    )
+                  "
+                  @drop.stop.prevent="
+                    handleSessionDrop(
+                      $event,
+                      project.project_id,
+                      row.session.group_id || null,
+                    )
+                  "
+                  @contextmenu.prevent="
+                    $emit('sessionMenu', $event, row.session, project.project_id)
+                  "
+                >
+                  <span class="project-session-title">
+                    {{ sessionTitle(row.session) }}
+                  </span>
+                  <Pin
+                    v-if="row.session.pinned"
+                    :size="13"
+                    class="project-pin-mark"
+                    aria-hidden="true"
+                  />
+                  <span class="project-session-actions" @click.stop>
+                    <v-btn
+                      icon
+                      size="x-small"
+                      variant="text"
+                      class="project-action-btn"
+                      :title="tm('conversation.edit')"
+                      @click="
+                        $emit(
+                          'editSessionTitle',
+                          row.session.session_id,
+                          row.session.display_name || '',
+                        )
+                      "
+                    >
+                      <Pencil :size="15" />
+                    </v-btn>
+                    <v-btn
+                      icon
+                      size="x-small"
+                      variant="text"
+                      class="project-action-btn"
+                      :title="tm('actions.deleteChat')"
+                      @click="handleDeleteSession(project.project_id, row.session)"
+                    >
+                      <Trash2 :size="15" />
+                    </v-btn>
+                  </span>
+                  <v-progress-circular
+                    v-if="sessionRunning(row.session.session_id)"
+                    class="project-session-progress"
+                    indeterminate
+                    size="14"
+                    width="2"
+                  />
+                </div>
+              </template>
             </template>
             <div v-else class="project-session-empty">
               {{ tm("project.noSessions") }}
@@ -186,6 +235,40 @@
       :items="projectMenuItems"
       @select="handleProjectMenu"
     />
+
+    <!-- Names a new group, or renames one. -->
+    <v-dialog v-model="groupDialogOpen" max-width="400">
+      <v-card>
+        <v-card-title class="text-h3 pa-4 pb-0 pl-6">
+          {{ tm(groupDialogGroupId ? "project.renameGroup" : "project.newGroup") }}
+        </v-card-title>
+        <v-card-text>
+          <v-text-field
+            v-model="groupDialogName"
+            :label="tm('project.groupName')"
+            variant="outlined"
+            density="comfortable"
+            hide-details
+            autofocus
+            @keydown.enter="saveGroup"
+          />
+        </v-card-text>
+        <v-card-actions class="px-6 pb-4">
+          <v-spacer />
+          <v-btn variant="text" @click="groupDialogOpen = false">
+            {{ t("core.common.cancel") }}
+          </v-btn>
+          <v-btn
+            variant="tonal"
+            color="primary"
+            :disabled="!groupDialogName.trim()"
+            @click="saveGroup"
+          >
+            {{ t("core.common.save") }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </section>
 </template>
 
@@ -195,6 +278,7 @@ import { computed, ref, watch } from "vue";
 import {
   ChevronDown,
   ChevronRight,
+  FolderPlus,
   Pencil,
   Pin,
   PinOff,
@@ -202,7 +286,7 @@ import {
   Trash2,
 } from "@lucide/vue";
 import ChatContextMenu from "@/components/chat/ChatContextMenu.vue";
-import { useModuleI18n } from "@/i18n/composables";
+import { useI18n, useModuleI18n } from "@/i18n/composables";
 import { askForConfirmation, useConfirmDialog } from "@/utils/confirmDialog";
 import { SESSION_DRAG_TYPE } from "@/composables/useProjects";
 
@@ -225,12 +309,21 @@ export interface ProjectSession {
   display_name?: string | null;
   // Listed first in its project and in the sidebar's pinned group.
   pinned?: boolean;
+  // Group inside the project, or none for the project root.
+  group_id?: string | null;
   updated_at: string;
+}
+
+export interface ProjectGroup {
+  group_id: string;
+  project_id: string;
+  name: string;
 }
 
 interface Props {
   projects: Project[];
   projectSessions: Record<string, ProjectSession[]>;
+  projectGroups: Record<string, ProjectGroup[]>;
   loadingProjectIds: string[];
   selectedProjectId?: string | null;
   activeSessionId?: string | null;
@@ -251,11 +344,16 @@ const emit = defineEmits<{
   selectSession: [sessionId: string];
   editSessionTitle: [sessionId: string, title: string];
   deleteSession: [sessionId: string, projectId: string];
+  moveSessionToGroup: [sessionId: string, projectId: string, groupId: string | null];
+  // A null group ID creates a group.
+  saveGroup: [projectId: string, groupId: string | null, name: string];
+  deleteGroup: [projectId: string, groupId: string];
   pinProject: [project: Project];
   sessionMenu: [event: MouseEvent, session: ProjectSession, projectId: string];
   moveSession: [sessionId: string, projectId: string];
 }>();
 
+const { t } = useI18n();
 const { tm } = useModuleI18n("features/chat");
 const confirmDialog = useConfirmDialog();
 
@@ -320,19 +418,50 @@ function setProjectExpanded(projectId: string, expanded: boolean) {
   emit("toggleProject", projectId, expanded);
 }
 
-// The project a dragged conversation is currently over.
-const dropProjectId = ref<string | null>(null);
+// The project or group ID a dragged conversation is currently over.
+const dropTarget = ref<string | null>(null);
 
-function handleSessionDragOver(event: DragEvent, projectId: string) {
+function handleSessionDragOver(event: DragEvent, targetId: string) {
   if (!event.dataTransfer?.types.includes(SESSION_DRAG_TYPE)) return;
   event.preventDefault();
-  dropProjectId.value = projectId;
+  dropTarget.value = targetId;
 }
 
-function handleSessionDrop(event: DragEvent, projectId: string) {
-  dropProjectId.value = null;
+/** Move a dropped conversation into the project, or into one of its groups. */
+function handleSessionDrop(
+  event: DragEvent,
+  projectId: string,
+  groupId: string | null,
+) {
+  dropTarget.value = null;
   const sessionId = event.dataTransfer?.getData(SESSION_DRAG_TYPE);
-  if (sessionId) emit("moveSession", sessionId, projectId);
+  if (!sessionId) return;
+  const session = projectSessionList(projectId).find(
+    (item) => item.session_id === sessionId,
+  );
+  if (!session && !groupId) {
+    emit("moveSession", sessionId, projectId);
+  } else if ((session?.group_id || null) !== groupId) {
+    emit("moveSessionToGroup", sessionId, projectId, groupId);
+  }
+}
+
+// Collapsed groups, kept in this browser like the expanded projects.
+const collapsedGroupIds = ref<Set<string>>(
+  new Set(chatPreferences().global.collapsedProjectGroupIds || []),
+);
+
+function isGroupCollapsed(groupId: string) {
+  return collapsedGroupIds.value.has(groupId);
+}
+
+function toggleGroup(groupId: string) {
+  const next = new Set(collapsedGroupIds.value);
+  if (!next.delete(groupId)) next.add(groupId);
+  collapsedGroupIds.value = next;
+  chatPreferences((preferences) => {
+    preferences.global.collapsedProjectGroupIds = [...next];
+  });
 }
 
 function handleProjectClick(project: Project) {
@@ -360,32 +489,107 @@ async function handleDeleteProject(project: Project) {
   }
 }
 
-// The project whose right-click menu is open.
+/**
+ * Rows of an expanded project: each group with its conversation count and,
+ * unless collapsed, its conversations; then the conversations in no group.
+ * Conversations keep the project's order (pinned first).
+ */
+function projectRows(projectId: string) {
+  const sessions = projectSessionList(projectId);
+  const groups = props.projectGroups[projectId] || [];
+  const groupIds = new Set(groups.map((group) => group.group_id));
+  const rows: { group?: ProjectGroup; count?: number; session?: ProjectSession }[] = [];
+  for (const group of groups) {
+    const members = sessions.filter((session) => session.group_id === group.group_id);
+    rows.push({ group, count: members.length });
+    if (!isGroupCollapsed(group.group_id)) {
+      rows.push(...members.map((session) => ({ session })));
+    }
+  }
+  rows.push(
+    ...sessions
+      .filter((session) => !session.group_id || !groupIds.has(session.group_id))
+      .map((session) => ({ session: { ...session, group_id: null } })),
+  );
+  return rows;
+}
+
+// The group being named: a new one in groupDialogProjectId, or groupDialogGroupId.
+const groupDialogOpen = ref(false);
+const groupDialogProjectId = ref("");
+const groupDialogGroupId = ref<string | null>(null);
+const groupDialogName = ref("");
+
+function openGroupDialog(projectId: string, group: ProjectGroup | null) {
+  groupDialogProjectId.value = projectId;
+  groupDialogGroupId.value = group?.group_id || null;
+  groupDialogName.value = group?.name || "";
+  groupDialogOpen.value = true;
+}
+
+function saveGroup() {
+  const name = groupDialogName.value.trim();
+  if (!name) return;
+  groupDialogOpen.value = false;
+  // A new group shows under an expanded project.
+  if (!groupDialogGroupId.value) setProjectExpanded(groupDialogProjectId.value, true);
+  emit("saveGroup", groupDialogProjectId.value, groupDialogGroupId.value, name);
+}
+
+// The project, or the group in it, whose right-click menu is open.
 const menuProject = ref<Project | null>(null);
+const menuGroup = ref<ProjectGroup | null>(null);
 const projectMenuOpen = ref(false);
 const projectMenuPosition = ref<[number, number]>([0, 0]);
-const projectMenuItems = computed(() => [
-  { key: "edit", title: tm("project.edit"), icon: Pencil },
-  {
-    key: "pin",
-    title: tm(menuProject.value?.pinned ? "actions.unpin" : "actions.pin"),
-    icon: menuProject.value?.pinned ? PinOff : Pin,
-  },
-  { key: "delete", title: tm("project.delete"), icon: Trash2, danger: true },
-]);
+const projectMenuItems = computed(() =>
+  menuGroup.value
+    ? [
+        { key: "renameGroup", title: tm("project.renameGroup"), icon: Pencil },
+        {
+          key: "deleteGroup",
+          title: tm("project.deleteGroup"),
+          icon: Trash2,
+          danger: true,
+        },
+      ]
+    : [
+        { key: "edit", title: tm("project.edit"), icon: Pencil },
+        { key: "newGroup", title: tm("project.newGroup"), icon: FolderPlus },
+        {
+          key: "pin",
+          title: tm(menuProject.value?.pinned ? "actions.unpin" : "actions.pin"),
+          icon: menuProject.value?.pinned ? PinOff : Pin,
+        },
+        { key: "delete", title: tm("project.delete"), icon: Trash2, danger: true },
+      ],
+);
 
-function openProjectMenu(event: MouseEvent, project: Project) {
+function openProjectMenu(
+  event: MouseEvent,
+  project: Project,
+  group: ProjectGroup | null,
+) {
   menuProject.value = project;
+  menuGroup.value = group;
   projectMenuPosition.value = [event.clientX, event.clientY];
   projectMenuOpen.value = true;
 }
 
-function handleProjectMenu(key: string) {
+async function handleProjectMenu(key: string) {
   const project = menuProject.value;
+  const group = menuGroup.value;
   if (!project) return;
   if (key === "edit") emit("editProject", project);
+  if (key === "newGroup") openGroupDialog(project.project_id, null);
   if (key === "pin") emit("pinProject", project);
   if (key === "delete") void handleDeleteProject(project);
+  if (key === "renameGroup" && group) openGroupDialog(project.project_id, group);
+  if (key === "deleteGroup" && group) {
+    const message = tm("project.confirmDeleteGroup", { name: group.name });
+    if (await askForConfirmation(message, confirmDialog)) {
+      emit("deleteGroup", project.project_id, group.group_id);
+    }
+  }
 }
 
 async function handleDeleteSession(projectId: string, session: ProjectSession) {
@@ -570,6 +774,48 @@ async function handleDeleteSession(projectId: string, session: ProjectSession) {
 
 .project-session-list {
   padding: 2px 0 4px 26px;
+}
+
+.project-group-row {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: var(--astrbot-radius-navigation);
+  color: var(--chat-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.project-group-row:hover {
+  background: var(--chat-session-active-bg);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.project-group-row.drop-target {
+  background: var(--chat-session-active-bg);
+  outline: 1px dashed rgba(var(--v-theme-primary), 0.7);
+  outline-offset: -1px;
+}
+
+.project-group-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.project-group-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+.project-session-list .in-group {
+  width: calc(100% - 14px);
+  margin-left: 14px;
 }
 
 .project-session-fade-enter-active {
