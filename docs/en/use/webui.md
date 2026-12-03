@@ -94,6 +94,7 @@ ChatUI supports these common workflows:
 - Create, rename, and delete conversations, and switch previous conversations from the sidebar; you can also rename the current conversation in place by double-clicking its title in the middle of the header (or focusing the title and pressing Enter or F2).
 - Move a conversation into, between, or out of projects, and give a single conversation its own workspace; see [Conversation project and workspace](#conversation-project-and-workspace) below.
 - Select the config profile, model provider, and model on the chat page; if Provider session separation is enabled, you can also choose a model for the current session only.
+- In **Settings → Subagents**, turn subagents on or off, select specialized agents, or select **Configure Specialized Agents** to create, edit, and delete them. Changes are saved to the profile the current conversation uses, the same settings as **Config → AI → Capabilities → Subagents**.
 - Send text, images, files, and voice input; uploaded attachments show previews and use file signature checks to help identify file types.
 - View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics.
 - Copy or regenerate existing replies, including regenerating with another model.

@@ -28,3 +28,9 @@
 - ChatUI 项目里可以建一层分组：右键项目「新建分组」；右键对话「移到分组」，或把对话拖到分组上；点分组名展开或收起（收起状态只存在当前浏览器）；右键分组可以重命名或删除，删除分组时其中的对话回到项目下。
 - ChatUI projects can hold one level of groups: right-click a project → **New group**; right-click a conversation → **Move to group**, or drag it onto a group; click a group name to expand or collapse it (the collapsed state stays in this browser); right-click a group to rename or delete it, and deleting a group returns its conversations to the project.
 
+### ChatUI subagents / ChatUI 子代理
+
+- ChatUI 左下角「设置」新增「子代理」页：开关子代理、勾选专用 Agent，或点击「配置专用 Agent」新建、编辑、删除。修改保存在当前对话所用的配置文件中，与「配置文件 → AI → 能力 → 子代理」是同一份设置。新入口：ChatUI `设置 → 子代理`；原入口保留。
+- ChatUI's **Settings** (bottom left) adds a **Subagents** page: turn subagents on or off, select specialized agents, or select **Configure Specialized Agents** to create, edit and delete them. Changes are saved to the profile the current conversation uses, the same settings as **Config → AI → Capabilities → Subagents**. New entry: ChatUI `Settings → Subagents`; the existing entry stays.
+- 输入框「＋」菜单里的配置文件改为在页面加载时按当前对话解析，不再等到第一次打开这个菜单，所以刷新后「设置 → 子代理」和新建对话都以当前对话的配置文件为准。配置页的测试聊天不变，它的「设置」里也没有「子代理」页。
+- The config profile in the input's **+** menu is now resolved for the open conversation when the page loads instead of when the menu is first opened, so after a reload **Settings → Subagents** and new conversations follow the current conversation's profile. The config page's test chat is unchanged and its **Settings** has no **Subagents** page.

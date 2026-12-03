@@ -301,6 +301,7 @@
       v-model:transport-mode="transportMode"
       v-model:stt-provider="selectedSttProvider"
       :stt-providers="sttProviders"
+      :session-umo="currentSessionUmo"
       @configure-stt="openProviderWorkspace('speech_to_text')"
     />
 
@@ -714,6 +715,7 @@ import SessionEditDialog, {
 import ChatWorkbench from "@/components/chat/ChatWorkbench.vue";
 import { workbenchChatKey } from "@/utils/chatViews";
 import { chatPreferences } from "@/utils/chatPreferences";
+import { getStoredDashboardUsername } from "@/utils/chatConfigBinding";
 import { useChatWorkbench } from "@/composables/useChatWorkbench";
 import WorkspaceFilesPanel from "@/components/chat/WorkspaceFilesPanel.vue";
 import RefsSidebar from "@/components/chat/message_list_comps/RefsSidebar.vue";
@@ -1110,6 +1112,15 @@ const currentSession = computed(
 const sessionProject = computed(() =>
   currSessionId.value ? sessionProjects[currSessionId.value] : null,
 );
+// Same origin string ConfigSelector routes by; empty for a chat not created yet.
+const currentSessionUmo = computed(() => {
+  if (!currSessionId.value) return "";
+  const platformId = currentSession.value?.platform_id || "webchat";
+  const messageType = currentSession.value?.is_group
+    ? "GroupMessage"
+    : "FriendMessage";
+  return `${platformId}:${messageType}:${platformId}!${getStoredDashboardUsername()}!${currSessionId.value}`;
+});
 const sidebarSessions = computed(() => {
   const current = currentSession.value;
   if (
