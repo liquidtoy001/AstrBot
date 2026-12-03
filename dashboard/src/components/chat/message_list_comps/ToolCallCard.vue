@@ -9,6 +9,10 @@
       />
       <span class="tool-call-title">
         {{ tm("actions.toolCallUsed", { name: displayToolName }) }}
+        <span v-if="fileChange" class="file-change-stat">
+          <span class="stat-added">+{{ fileChange.added_count ?? 0 }}</span>
+          <span class="stat-removed">-{{ fileChange.removed_count ?? 0 }}</span>
+        </span>
       </span>
       <span class="tool-call-duration">{{ toolCallDuration }}</span>
       <!-- An interrupted call has no duration; it shows this instead. -->
@@ -33,6 +37,47 @@
         <code class="detail-value">
           {{ toolCall.id }}
         </code>
+      </div>
+
+      <div v-if="fileChange" class="tool-call-detail-row">
+        <span class="detail-label">{{ tm("fileChange.changes") }}</span>
+        <code class="detail-value">{{ fileChange.path }}</code>
+        <pre
+          v-if="fileChange.hunks"
+          class="detail-value detail-json file-change-diff"
+        ><template v-for="(hunk, h) in fileChange.hunks" :key="h"><span class="diff-meta">@@ {{ tm("fileChange.line", { line: hunk.start_line }) }}
+</span><span
+  v-for="(line, i) in hunk.removed"
+  :key="'r' + i"
+  class="diff-removed"
+>- {{ line }}
+</span><span
+  v-for="(line, i) in hunk.added"
+  :key="'a' + i"
+  class="diff-added"
+>+ {{ line }}
+</span></template><span v-if="fileChange.truncated" class="diff-meta">{{ tm("fileChange.truncated") }}</span></pre>
+        <span v-else class="file-change-note">{{
+          tm(`fileChange.reasons.${fileChange.reason || "none"}`)
+        }}</span>
+        <div v-if="fileChange.undoable" class="file-change-actions">
+          <v-btn
+            v-if="!undoDone"
+            size="small"
+            variant="tonal"
+            :loading="undoBusy"
+            @click="undoFileChange"
+          >
+            {{
+              fileChange.created
+                ? tm("fileChange.undoCreate")
+                : tm("fileChange.undo")
+            }}
+          </v-btn>
+          <span v-if="undoMessage" class="file-change-note">{{
+            undoMessage
+          }}</span>
+        </div>
       </div>
 
       <div class="tool-call-detail-row">
@@ -66,6 +111,8 @@ import {
   Wrench,
 } from "@lucide/vue";
 import { useModuleI18n } from "@/i18n/composables";
+import { chatApi } from "@/api/v1";
+import { askForConfirmation, useConfirmDialog } from "@/utils/confirmDialog";
 
 const props = defineProps({
   toolCall: {
@@ -83,6 +130,36 @@ const props = defineProps({
 });
 
 const { tm } = useModuleI18n("features/chat");
+const confirmDialog = useConfirmDialog();
+
+// File write/edit preview and single-file undo (see backend file_undo.py).
+const fileChange = computed(() => props.toolCall.file_change || null);
+const undoBusy = ref(false);
+const undoDone = ref(false);
+const undoMessage = ref("");
+
+async function undoFileChange() {
+  const change = fileChange.value;
+  if (!change?.change_id || undoBusy.value) return;
+  undoBusy.value = true;
+  try {
+    const question = change.created
+      ? tm("fileChange.confirmCreate")
+      : tm("fileChange.confirm");
+    if (!(await askForConfirmation(question, confirmDialog))) return;
+    await chatApi.undoFileChange(change.change_id);
+    undoDone.value = true;
+    undoMessage.value = tm("fileChange.done");
+  } catch (error) {
+    // A refused undo answers 409 with a reason code; show it translated.
+    const reason = error?.response?.data?.data?.reason;
+    undoMessage.value = reason
+      ? tm(`fileChange.undoErrors.${reason}`)
+      : error?.message || String(error);
+  } finally {
+    undoBusy.value = false;
+  }
+}
 const isExpanded = ref(props.initialExpanded);
 const currentTime = ref(Date.now() / 1000);
 let timer = null;
@@ -309,6 +386,44 @@ onUnmounted(() => {
 .detail-result {
   max-height: 300px;
   background-color: transparent;
+}
+
+.file-change-stat {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.stat-added,
+.diff-added {
+  color: rgb(var(--v-theme-success));
+}
+
+.stat-removed,
+.diff-removed {
+  color: rgb(var(--v-theme-error));
+}
+
+.stat-removed {
+  margin-left: 4px;
+}
+
+.file-change-diff {
+  margin-top: 4px;
+  max-height: 320px;
+}
+
+.diff-meta,
+.file-change-note {
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.file-change-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .animate-fade-in {
