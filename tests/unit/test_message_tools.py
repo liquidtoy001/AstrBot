@@ -651,3 +651,14 @@ async def test_subagent_messages_are_tagged_for_the_platform(is_subagent, chain_
     )
     chain = ctx.context.context.send_message.call_args.args[1]
     assert chain.type == chain_type
+
+
+@pytest.mark.asyncio
+async def test_member_cannot_send_to_other_session_when_sandbox_admin_off():
+    tool = SendMessageToUserTool()
+    ctx = _make_context(role="member", require_admin=False)
+    msg = [{"type": "plain", "text": "hello"}]
+    result = await tool.call(ctx, messages=msg, session="feishu:GroupMessage:oc_other")
+    assert result.startswith("error: Permission denied.")
+    ctx.context.context.send_message.assert_not_awaited()
+    assert "Message sent" in await tool.call(ctx, messages=msg, session="oc_xxx")
