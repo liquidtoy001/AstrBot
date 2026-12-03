@@ -25,6 +25,7 @@ import type { Locale } from "@/i18n/types";
 import AboutPage from "@/views/AboutPage.vue";
 import { authApi, isLegacyFallbackError, statsApi, updatesApi } from "@/api/v1";
 import { getDesktopRuntimeInfo } from "@/utils/desktopRuntime";
+import { getUpdateProgressMessage } from "@/utils/updateProgressMessage";
 
 enableKatex();
 enableMermaid();
@@ -51,7 +52,6 @@ let dialog = ref(false);
 let accountWarning = ref(false);
 let accountWarningMd5 = ref(false);
 let accountWarningUpgrade = ref(false);
-const setPasswordWithoutCurrent = ref(false);
 let updateStatusDialog = ref(false);
 let aboutDialog = ref(false);
 const username = localStorage.getItem("user");
@@ -98,6 +98,7 @@ type UpdateProgress = {
   stage: string;
   version: string;
   message: string;
+  error_code?: string;
   overall_percent: number;
   stages: Record<string, DownloadStage>;
 };
@@ -235,30 +236,9 @@ const updateStageItems = computed(() => [
     progress: updateProgress.value.stages.core || createEmptyDownloadStage(),
   },
 ]);
-const updateProgressMessage = computed(() => {
-  if (updateProgress.value.status === "error") {
-    return (
-      updateProgress.value.message ||
-      t("core.header.updateDialog.progress.failed")
-    );
-  }
-  if (updateProgress.value.status === "success") {
-    return (
-      updateProgress.value.message ||
-      t("core.header.updateDialog.progress.completed")
-    );
-  }
-  if (updateProgress.value.stage === "dependencies") {
-    return t("core.header.updateDialog.progress.dependencies");
-  }
-  if (updateProgress.value.stage === "restart") {
-    return t("core.header.updateDialog.progress.restart");
-  }
-  return (
-    updateProgress.value.message ||
-    t("core.header.updateDialog.progress.preparing")
-  );
-});
+const updateProgressMessage = computed(() =>
+  getUpdateProgressMessage(updateProgress.value, t),
+);
 // Form validation
 const formValid = ref(true);
 const passwordRules = computed(() => [
@@ -523,7 +503,6 @@ function getVersion() {
         data.version || "",
         data.dashboard_version || undefined,
       );
-      setPasswordWithoutCurrent.value = !!data.set_password_without_current;
       const { change_pwd_hint, md5_pwd_hint, password_upgrade_required } = data;
       if (change_pwd_hint || md5_pwd_hint || password_upgrade_required) {
         dialog.value = true;
@@ -1095,6 +1074,11 @@ const languages = computed(() =>
   })),
 );
 const currentLocale = computed(() => locale.value);
+const cliUpdateGuideUrl = computed(() =>
+  currentLocale.value === "zh-CN"
+    ? "https://docs.astrbot.app/deploy/update#package"
+    : "https://docs.astrbot.app/en/deploy/update#package",
+);
 const changeLanguage = async (langCode: string) => {
   await switchLanguage(langCode as Locale);
   mainMenuOpen.value = false;
@@ -1585,6 +1569,18 @@ onMounted(async () => {
                     <div class="text-subtitle-1 font-weight-medium">
                       {{ updateProgressMessage }}
                     </div>
+                    <a
+                      v-if="
+                        updateProgress.status === 'error' &&
+                        updateProgress.error_code === 'cli_update_required'
+                      "
+                      :href="cliUpdateGuideUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="text-primary"
+                    >
+                      {{ t("core.header.updateDialog.progress.cliUpdateGuide") }}
+                    </a>
                     <div class="text-caption text-medium-emphasis">
                       {{ t("core.header.updateDialog.progress.target") }}
                       {{ updateProgress.version || "latest" }}
@@ -2000,7 +1996,6 @@ onMounted(async () => {
 
           <v-form v-model="formValid" @submit.prevent="accountEdit">
             <v-text-field
-              v-if="!setPasswordWithoutCurrent"
               ref="currentPasswordInput"
               v-model="password"
               :append-inner-icon="showPassword ? 'mdi-eye-off' : 'mdi-eye'"
@@ -2026,13 +2021,7 @@ onMounted(async () => {
               variant="outlined"
               clearable
               @click:append-inner="showNewPassword = !showNewPassword"
-              @keydown.tab.shift="
-                (event: KeyboardEvent) => {
-                  if (!currentPasswordInput) return;
-                  event.preventDefault();
-                  currentPasswordInput.focus();
-                }
-              "
+              @keydown.tab.shift.prevent="currentPasswordInput?.focus()"
               @keydown.tab.exact.prevent="confirmPasswordInput?.focus()"
               prepend-inner-icon="mdi-lock-plus-outline"
               :hint="t('core.header.accountDialog.form.passwordHint')"
@@ -2076,13 +2065,7 @@ onMounted(async () => {
           </v-form>
 
           <div class="text-caption text-medium-emphasis mt-2">
-            {{
-              t(
-                setPasswordWithoutCurrent
-                  ? "core.header.accountDialog.form.noPasswordYet"
-                  : "core.header.accountDialog.form.defaultCredentials",
-              )
-            }}
+            {{ t("core.header.accountDialog.form.defaultCredentials") }}
           </div>
         </v-card-text>
 
