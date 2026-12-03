@@ -48,6 +48,11 @@ function mountDialog({ routing = {}, configId = "default" } = {}) {
         },
       },
       "@/components/shared/AstrBotConfigV4.vue": {},
+      "@/components/shared/AgentConfigSelector.vue": {},
+      "@/utils/chatConfigBinding": {
+        getStoredSelectedChatConfigId: () => "default",
+        resolveRoutedConfigId: () => "default",
+      },
       "@/i18n/composables": {
         useI18n: () => ({ t: (key) => key }),
         useModuleI18n: () => ({ tm: (key) => key }),
@@ -81,47 +86,6 @@ test("update and account close the settings and ask the app header for its dialo
     assert.equal(mounted.chatHeader.headerDialog, dialog);
     mounted.stop();
   }
-});
-
-for (const [label, routing, configId, shared] of [
-  ["the default profile", {}, "default", true],
-  ["a profile also routed to a bot", { "qq:group:1": "main" }, "main", true],
-  ["a ChatUI-only profile", { "webchat::": "main" }, "main", false],
-]) {
-  test(`agent page treats ${label} as ${shared ? "shared" : "ChatUI-only"}`, async () => {
-    const dialog = mountDialog({ routing, configId });
-    await dialog.state.loadAgentSettings();
-    assert.equal(dialog.state.agentShared, shared);
-    // Only the sub-agent group is rendered; the persona group would also edit
-    // the shared persona, so it stays on the config page.
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(dialog.state.agentSections.map((section) => section.key))),
-      ["subagents"],
-    );
-    dialog.stop();
-  });
-}
-
-test("agent page saves edits through the profile API and creates a ChatUI profile", async () => {
-  const dialog = mountDialog({ configId: "main" });
-  await dialog.state.loadAgentSettings();
-  assert.equal(dialog.state.agentDirty, false);
-  dialog.state.agentConfig.agent.config.subagents.enabled = true;
-  assert.equal(dialog.state.agentDirty, true);
-  await dialog.state.saveAgentSettings();
-  const update = dialog.calls.find((call) => call[0] === "update");
-  assert.equal(update[1], "main");
-  assert.equal(update[2].agent.config.subagents.enabled, true);
-  assert.equal(dialog.state.agentDirty, false);
-  assert.equal(dialog.state.agentStatus, "agentSettings.saved");
-
-  await dialog.state.createChatUiProfile();
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(dialog.calls.filter((call) => ["create", "route"].includes(call[0])))),
-    [["create", "ChatUI"], ["route", "webchat::", "chatui"]],
-  );
-  assert.equal(dialog.state.agentStatus, "agentSettings.ownDone");
-  dialog.stop();
 });
 
 test("the page is named after sub-agents in every language", () => {

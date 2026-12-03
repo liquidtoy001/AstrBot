@@ -45,7 +45,7 @@ async def test_session_workspace_path_overrides_default_and_project(chat):
     service, db, external = chat
     assert await resolve_workspace_root_for_umo(UMO, db) == default_workspace_root(UMO)
 
-    await service.update_session("alice", "s1", None, str(external))
+    await service.update_session("alice", "s1", None, workspace_path=str(external))
     assert await resolve_workspace_root_for_umo(UMO, db) == external.resolve()
     session = await db.get_platform_session_by_id("s1")
     assert session.workspace_path == str(external)
@@ -58,7 +58,7 @@ async def test_session_workspace_path_overrides_default_and_project(chat):
     assert await resolve_workspace_root_for_umo(UMO, db) == external.resolve()
 
     # An empty string restores the project workspace.
-    await service.update_session("alice", "s1", None, "")
+    await service.update_session("alice", "s1", None, workspace_path="")
     assert (await db.get_platform_session_by_id("s1")).workspace_path is None
     assert await resolve_workspace_root_for_umo(UMO, db) == project_workspace_root(
         project.project_id
@@ -68,7 +68,7 @@ async def test_session_workspace_path_overrides_default_and_project(chat):
 @pytest.mark.asyncio
 async def test_session_workspace_relative_path_points_into_workspaces(chat, tmp_path):
     service, db, _ = chat
-    await service.update_session("alice", "s1", None, " shared ")
+    await service.update_session("alice", "s1", None, workspace_path=" shared ")
     assert (
         await resolve_workspace_root_for_umo(UMO, db)
         == (tmp_path / "workspaces" / "shared").resolve()
@@ -78,7 +78,10 @@ async def test_session_workspace_relative_path_points_into_workspaces(chat, tmp_
 @pytest.mark.asyncio
 async def test_rename_keeps_workspace_path(chat):
     service, db, external = chat
-    await service.update_session("alice", "s1", None, str(external))
+    before = (await db.get_platform_session_by_id("s1")).updated_at
+    await service.update_session("alice", "s1", None, workspace_path=str(external))
+    # Like pinning, a new path alone is not activity and keeps the list order.
+    assert (await db.get_platform_session_by_id("s1")).updated_at == before
     await service.update_session("alice", "s1", "Renamed")
     session = await db.get_platform_session_by_id("s1")
     assert session.display_name == "Renamed"
@@ -93,7 +96,7 @@ async def test_rename_keeps_workspace_path(chat):
 async def test_session_workspace_rejects_unusable_path(chat, path, message):
     service, db, _ = chat
     with pytest.raises(ChatServiceError, match=message):
-        await service.update_session("alice", "s1", None, path)
+        await service.update_session("alice", "s1", None, workspace_path=path)
     assert (await db.get_platform_session_by_id("s1")).workspace_path is None
 
 
@@ -101,7 +104,7 @@ async def test_session_workspace_rejects_unusable_path(chat, path, message):
 async def test_session_workspace_requires_owner(chat):
     service, db, external = chat
     with pytest.raises(ChatServiceError, match="Permission denied"):
-        await service.update_session("bob", "s1", None, str(external))
+        await service.update_session("bob", "s1", None, workspace_path=str(external))
 
 
 @pytest.mark.asyncio
@@ -109,7 +112,9 @@ async def test_api_key_session_cannot_use_workspace_path(chat):
     service, db, external = chat
     await db.create_platform_session(creator="api_key:k1", session_id="k1-session")
     with pytest.raises(ChatServiceError, match="API key sessions"):
-        await service.update_session("api_key:k1", "k1-session", None, str(external))
+        await service.update_session(
+            "api_key:k1", "k1-session", None, workspace_path=str(external)
+        )
 
     # A path written by other means is ignored for API key conversations.
     await db.update_platform_session("k1-session", workspace_path=str(external))
@@ -125,7 +130,7 @@ async def test_project_files_panel_follows_session_workspace_path(chat):
         creator="alice", title="P", workspace_type="project"
     )
     await db.add_session_to_project("s1", project.project_id)
-    await service.update_session("alice", "s1", None, str(external))
+    await service.update_session("alice", "s1", None, workspace_path=str(external))
     projects = ChatUIProjectService(db)
 
     listing = await projects.list_workspace_files(

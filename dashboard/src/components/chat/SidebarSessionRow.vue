@@ -1,41 +1,34 @@
 <template>
   <div
-    class="session-row"
-    :class="{ active, running, nested }"
+    class="session-item"
+    :class="{ active, running }"
     role="button"
     tabindex="0"
-    draggable="true"
-    @dragstart="$event.dataTransfer?.setData(SESSION_DRAG_TYPE, sessionId)"
     @click="emit('select')"
     @keydown.enter="emit('select')"
     @keydown.space.prevent="emit('select')"
     @contextmenu.prevent="emit('menu', $event)"
   >
-    <span class="session-row-title">{{ title }}</span>
-    <span v-if="note" class="session-row-note">{{ note }}</span>
-    <Pin
-      v-if="pinned && pinMark"
-      class="session-row-pin-mark"
-      :size="13"
-      aria-hidden="true"
-    />
-    <div class="session-row-actions" @click.stop>
+    <span class="session-text">
+      <span class="session-title">{{ title }}</span>
+      <span v-if="note" class="session-note">{{ note }}</span>
+    </span>
+    <div class="session-actions" @click.stop>
       <v-btn
         icon
         size="x-small"
         variant="text"
-        class="session-row-action"
-        :title="tm(pinned ? 'actions.unpin' : 'actions.pin')"
-        @click="emit('togglePin')"
+        class="session-action-btn"
+        :title="tm('conversation.edit')"
+        @click="emit('edit')"
       >
-        <PinOff v-if="pinned" :size="15" />
-        <Pin v-else :size="15" />
+        <Pencil :size="15" />
       </v-btn>
       <v-btn
         icon
         size="x-small"
         variant="text"
-        class="session-row-action"
+        class="session-action-btn"
         :title="tm('actions.deleteChat')"
         @click="emit('delete')"
       >
@@ -44,7 +37,7 @@
     </div>
     <v-progress-circular
       v-if="running"
-      class="session-row-progress"
+      class="session-progress"
       indeterminate
       size="16"
       width="2"
@@ -53,39 +46,25 @@
 </template>
 
 <script setup lang="ts">
-import { Pin, PinOff, Trash2 } from "@lucide/vue";
+import { Pencil, Trash2 } from "@lucide/vue";
 import { useModuleI18n } from "@/i18n/composables";
-import { SESSION_DRAG_TYPE } from "@/composables/useProjects";
 
-// One conversation in the chat sidebar: in the pinned list, in the
-// conversation list and inside a project.
+// One conversation in the chat sidebar's pinned group or conversation list.
+// The right-click menu holds the same actions plus pinning.
 withDefaults(
   defineProps<{
-    sessionId: string;
     title: string;
     active?: boolean;
     running?: boolean;
-    pinned?: boolean;
-    // Show a pin next to the title; off where the list itself says "pinned".
-    pinMark?: boolean;
-    // Inside a project: smaller text under the project's name.
-    nested?: boolean;
-    // Muted text after the title, such as the project of a pinned conversation.
+    // Muted text after the title: the project of a pinned conversation.
     note?: string;
   }>(),
-  {
-    active: false,
-    running: false,
-    pinned: false,
-    pinMark: false,
-    nested: false,
-    note: "",
-  },
+  { active: false, running: false, note: "" },
 );
 
 const emit = defineEmits<{
   select: [];
-  togglePin: [];
+  edit: [];
   delete: [];
   menu: [event: MouseEvent];
 }>();
@@ -94,10 +73,13 @@ const { tm } = useModuleI18n("features/chat");
 </script>
 
 <style scoped>
-.session-row {
+.session-item {
   width: 100%;
   min-height: 30px;
+  border: 0;
   border-radius: var(--astrbot-radius-navigation);
+  background: transparent;
+  color: inherit;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -105,26 +87,46 @@ const { tm } = useModuleI18n("features/chat");
   position: relative;
   box-sizing: border-box;
   cursor: pointer;
+  text-align: left;
 }
 
-.session-row:hover {
+.session-item:hover {
   background: var(--chat-session-active-bg);
 }
 
-.session-row.active {
-  background: var(--chat-session-selected-bg);
+/* Active session stays clearly highlighted (subtle in light mode otherwise). */
+.session-item.active {
+  background: rgba(var(--v-theme-primary), 0.22);
 }
 
-.session-row.running {
-  padding-right: 27px;
+/* On hover the actions cover the row end and the text fades out under them,
+   instead of the row shrinking the title. A mask rather than an overlay, because
+   the sidebar can be translucent (macOS desktop). */
+.session-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  -webkit-mask: linear-gradient(to left, transparent 46px, #000 70px) left / calc(100% + 70px) 100% no-repeat;
+  mask: linear-gradient(to left, transparent 46px, #000 70px) left / calc(100% + 70px) 100% no-repeat;
+  transition:
+    -webkit-mask-position 0.14s ease,
+    mask-position 0.14s ease;
 }
 
-.session-row:hover,
-.session-row:focus-within {
-  padding-right: 56px;
+/* Room for the spinner, inside the masked box so every row fades at the same place. */
+.session-item.running .session-text {
+  padding-right: 17px;
 }
 
-.session-row-title {
+.session-item:hover .session-text,
+.session-item:focus-within .session-text {
+  -webkit-mask-position: right;
+  mask-position: right;
+}
+
+.session-title {
   min-width: 0;
   flex: 1;
   overflow: hidden;
@@ -134,12 +136,7 @@ const { tm } = useModuleI18n("features/chat");
   font-weight: 500;
 }
 
-.session-row.nested .session-row-title {
-  font-size: 13px;
-  font-weight: 400;
-}
-
-.session-row-note {
+.session-note {
   flex: 0 1 auto;
   max-width: 45%;
   overflow: hidden;
@@ -149,49 +146,60 @@ const { tm } = useModuleI18n("features/chat");
   font-size: 12px;
 }
 
-.session-row-pin-mark {
-  flex: 0 0 auto;
-  color: var(--chat-muted);
-}
-
-.session-row-progress {
+.session-progress {
   position: absolute;
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
   flex-shrink: 0;
+  transition:
+    opacity 0.14s ease,
+    visibility 0.14s ease;
 }
 
-.session-row-actions {
+.session-actions {
   display: flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
   position: absolute;
   right: 0;
   top: 50%;
   transform: translateY(-50%);
   visibility: hidden;
+  transition:
+    opacity 0.14s ease,
+    visibility 0.14s ease;
 }
 
-.session-row:hover .session-row-actions,
-.session-row:focus-within .session-row-actions {
+.session-item:hover .session-actions,
+.session-item:focus-within .session-actions {
+  opacity: 1;
+  pointer-events: auto;
   visibility: visible;
 }
 
-.session-row:hover .session-row-progress,
-.session-row:focus-within .session-row-progress,
-.session-row:hover .session-row-pin-mark,
-.session-row:focus-within .session-row-pin-mark,
-.session-row:hover .session-row-note,
-.session-row:focus-within .session-row-note {
+.session-item:hover .session-progress,
+.session-item:focus-within .session-progress {
+  opacity: 0;
   visibility: hidden;
 }
 
-.session-row-action {
+.session-action-btn {
   color: var(--chat-muted);
 }
 
-.session-row-action:hover {
+.session-action-btn:hover {
   color: rgb(var(--v-theme-on-surface));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-text,
+  .session-actions,
+  .session-progress {
+    transition: none;
+  }
 }
 </style>

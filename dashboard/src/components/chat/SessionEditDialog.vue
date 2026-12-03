@@ -114,6 +114,7 @@ const canPickDirectory = ref(false);
 const projectItems = computed(() => [
   { title: tm("conversation.noProject"), value: "" },
   ...props.projects.map((project) => ({
+    // Run branch: projects show no emoji.
     title: project.title,
     value: project.project_id,
   })),

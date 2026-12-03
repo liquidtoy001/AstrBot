@@ -174,14 +174,20 @@
           <SidebarSessionRow
             v-for="session in pinnedSessions"
             :key="session.session_id"
-            :session-id="session.session_id"
             :title="sessionTitle(session)"
-            :active="!isProviderWorkspace && currSessionId === session.session_id"
+            :active="
+              !isProviderWorkspace &&
+              !isOnboardingWorkspace &&
+              currSessionId === session.session_id
+            "
             :running="isSessionRunning(session.session_id)"
             :note="session.project_title || ''"
-            pinned
+            draggable="true"
+            @dragstart="
+              $event.dataTransfer?.setData(SESSION_DRAG_TYPE, session.session_id)
+            "
             @select="selectSession(session.session_id)"
-            @toggle-pin="toggleSessionPin(session)"
+            @edit="openSessionEditDialog(session.session_id)"
             @delete="deleteSidebarSession(session)"
             @menu="openSessionMenu($event, session)"
           />
@@ -202,14 +208,17 @@
           @toggle-project="handleProjectToggle"
           @select-project="selectProject"
           @select-session="selectProjectSession"
+          @edit-session-title="openSessionEditDialog"
           @delete-session="deleteProjectSession"
-          @move-session="moveSessionToProject"
           @move-session-to-group="moveSessionToGroup"
           @save-group="saveProjectGroup"
           @delete-group="deleteProjectGroup"
           @pin-project="toggleProjectPin"
-          @pin-session="toggleSessionPin"
-          @session-menu="openSessionMenu"
+          @session-menu="
+            (event, session, projectId) =>
+              openSessionMenu(event, { ...session, project_id: projectId })
+          "
+          @move-session="moveSessionToProject"
         />
 
         <!-- Dropping a project's conversation here takes it out of the project. -->
@@ -247,12 +256,19 @@
             v-for="session in unpinnedSessions"
             v-show="sessionsExpanded"
             :key="session.session_id"
-            :session-id="session.session_id"
             :title="sessionTitle(session)"
-            :active="!isProviderWorkspace && !isOnboardingWorkspace && currSessionId === session.session_id"
+            :active="
+              !isProviderWorkspace &&
+              !isOnboardingWorkspace &&
+              currSessionId === session.session_id
+            "
             :running="isSessionRunning(session.session_id)"
+            draggable="true"
+            @dragstart="
+              $event.dataTransfer?.setData(SESSION_DRAG_TYPE, session.session_id)
+            "
             @select="selectSession(session.session_id)"
-            @toggle-pin="toggleSessionPin(session)"
+            @edit="openSessionEditDialog(session.session_id)"
             @delete="deleteSidebarSession(session)"
             @menu="openSessionMenu($event, session)"
           />
@@ -334,6 +350,7 @@
       v-model:transport-mode="transportMode"
       v-model:stt-provider="selectedSttProvider"
       :stt-providers="sttProviders"
+      :session-umo="currentSessionUmo"
       @configure-stt="openProviderWorkspace('speech_to_text')"
       :session-id="currSessionId || null"
       :account-actions="!chatboxMode"
@@ -815,6 +832,7 @@ import ThreadPanel from "@/components/chat/ThreadPanel.vue";
 import ChatWorkbench from "@/components/chat/ChatWorkbench.vue";
 import { workbenchChatKey } from "@/utils/chatViews";
 import { chatPreferences } from "@/utils/chatPreferences";
+import { getStoredDashboardUsername } from "@/utils/chatConfigBinding";
 import { useChatWorkbench } from "@/composables/useChatWorkbench";
 import WorkspaceFilesPanel from "@/components/chat/WorkspaceFilesPanel.vue";
 import RefsSidebar from "@/components/chat/message_list_comps/RefsSidebar.vue";
@@ -1273,6 +1291,15 @@ const currentSession = computed(
 const sessionProject = computed(() =>
   currSessionId.value ? sessionProjects[currSessionId.value] : null,
 );
+// Same origin string ConfigSelector routes by; empty for a chat not created yet.
+const currentSessionUmo = computed(() => {
+  if (!currSessionId.value) return "";
+  const platformId = currentSession.value?.platform_id || "webchat";
+  const messageType = currentSession.value?.is_group
+    ? "GroupMessage"
+    : "FriendMessage";
+  return `${platformId}:${messageType}:${platformId}!${getStoredDashboardUsername()}!${currSessionId.value}`;
+});
 const sidebarSessions = computed(() => {
   const current = currentSession.value;
   if (
@@ -1532,9 +1559,9 @@ watch(
   async (request) => {
     if (!request) return;
     chatHeader.renameRequest = null;
-    // Save the header's in-place edit through the conversation dialog's save
-    // path, for the conversation that was open when editing started. Only the
-    // name changes, and the dialog itself stays closed.
+    // Save the header's in-place edit through the edit dialog's save path, for
+    // the conversation that was open when editing started. Only the name
+    // changes, and the dialog itself stays closed.
     openSessionEditDialog(request.sessionId);
     sessionEditOpen.value = false;
     if (!editingSession.value) return;
@@ -1779,6 +1806,8 @@ type SidebarSession = {
   session_id: string;
   display_name?: string | null;
   pinned?: boolean;
+  // The project the conversation is in, if any.
+  project_id?: string | null;
 };
 
 function sessionTitle(session: SidebarSession) {
@@ -1923,6 +1952,11 @@ async function handleDeleteProject(projectId: string) {
     selectedProjectId.value = null;
     projectSessions.value = [];
   }
+  // Its conversations are kept and now belong to no project.
+  for (const [sessionId, project] of Object.entries(sessionProjects)) {
+    if (project?.project_id === projectId) sessionProjects[sessionId] = null;
+  }
+  await getSessions();
 }
 
 function openSessionEditDialog(sessionId: string) {
@@ -1949,27 +1983,31 @@ async function saveSessionEdit(data: SessionEditData) {
   savingSession.value = true;
   sessionEditError.value = "";
   try {
-    // The path is validated on save, so only send it when it changed.
-    const response = await chatApi.updateSession(sessionId, {
-      display_name: data.display_name,
-      ...(data.workspace_path !== before.workspace_path
-        ? { workspace_path: data.workspace_path }
-        : {}),
-    });
-    if (response.data?.status === "error") {
-      sessionEditError.value =
-        response.data.message || tm("conversation.updateFailed");
-      return;
-    }
-    for (const session of [
-      ...sessions.value,
-      ...projectSessions.value,
-      ...Object.values(projectSessionsById.value).flat(),
-      ...Object.values(sessionDetails),
-    ]) {
-      if (session.session_id !== sessionId) continue;
-      session.display_name = data.display_name;
-      session.workspace_path = data.workspace_path || null;
+    // Saving the name counts as activity, so an unchanged name is not saved.
+    // The path is validated on save, so it is only sent when it changed.
+    const renamed = data.display_name !== before.display_name;
+    const pathChanged = data.workspace_path !== before.workspace_path;
+    if (renamed || pathChanged) {
+      const response = await chatApi.updateSession(sessionId, {
+        ...(renamed ? { display_name: data.display_name } : {}),
+        ...(pathChanged ? { workspace_path: data.workspace_path } : {}),
+      });
+      if (response.data?.status === "error") {
+        sessionEditError.value =
+          response.data.message || tm("conversation.updateFailed");
+        return;
+      }
+      for (const session of [
+        ...sessions.value,
+        ...projectSessions.value,
+        ...Object.values(projectSessionsById.value).flat(),
+        ...Object.values(sessionDetails),
+      ]) {
+        if (session.session_id === sessionId) {
+          session.display_name = data.display_name;
+          session.workspace_path = data.workspace_path || null;
+        }
+      }
     }
     if (data.project_id !== before.project_id) {
       if (!(await moveSessionToProject(sessionId, data.project_id || null))) {
@@ -1977,9 +2015,9 @@ async function saveSessionEdit(data: SessionEditData) {
         editingSession.value = { ...data, project_id: before.project_id };
         return;
       }
-    } else if (before.project_id) {
+    } else if (renamed && before.project_id) {
       await loadProjectSessions(before.project_id);
-    } else {
+    } else if (renamed) {
       await getSessions();
     }
     sessionEditOpen.value = false;
@@ -1995,6 +2033,7 @@ async function saveSessionEdit(data: SessionEditData) {
 function sessionProjectId(sessionId: string) {
   return (
     sessionProjects[sessionId]?.project_id ||
+    // A pinned conversation in the sidebar carries its project.
     sessions.value.find((session) => session.session_id === sessionId)
       ?.project_id ||
     Object.keys(projectSessionsById.value).find((projectId) =>
@@ -2101,14 +2140,14 @@ async function deleteSidebarSession(session: SidebarSession) {
   const wasCurrent = currSessionId.value === session.session_id;
   const projectId = sessionProjectId(session.session_id);
   await deleteSession(session.session_id);
-  if (projectId) await loadProjectSessions(projectId);
+  if (session.project_id) await loadProjectSessions(session.project_id);
   if (wasCurrent) {
     selectedProjectId.value = null;
     await router.push(basePath());
   }
 }
 
-/** Pin a conversation, or unpin a pinned one, and reload the list it is in. */
+/** Pin a conversation, or unpin a pinned one, and reload the lists it is in. */
 async function toggleSessionPin(session: SidebarSession) {
   try {
     const response = await chatApi.updateSession(session.session_id, {
@@ -2117,21 +2156,20 @@ async function toggleSessionPin(session: SidebarSession) {
     if (response.data.status !== "ok") throw new Error(response.data.message || "");
   } catch (error) {
     console.error("Failed to pin the conversation:", error);
-    toast.error(tm("conversation.updateFailed"));
+    toast.error(tm("conversation.pinFailed"));
     return;
   }
   // A pinned conversation is listed at the top of the sidebar and, when it
   // is in a project, first in that project as well.
-  const projectId = sessionProjectId(session.session_id);
   await Promise.all([
     getSessions(),
-    ...(projectId ? [loadProjectSessions(projectId)] : []),
+    ...(session.project_id ? [loadProjectSessions(session.project_id)] : []),
   ]);
 }
 
 async function toggleProjectPin(project: Project) {
   if (!(await setProjectPinned(project.project_id, !project.pinned))) {
-    toast.error(tm("conversation.updateFailed"));
+    toast.error(tm("conversation.pinFailed"));
   }
 }
 
@@ -2142,7 +2180,7 @@ const sessionMenuPosition = ref<[number, number]>([0, 0]);
 const sessionMenuItems = computed(() => {
   const session = menuSession.value;
   if (!session) return [];
-  const projectId = sessionProjectId(session.session_id);
+  const projectId = session.project_id || sessionProjectId(session.session_id);
   // "group:<group id>" moves into a group of its project; "group:" to the root.
   const groupId =
     projectSessionsById.value[projectId]?.find(
@@ -2154,7 +2192,8 @@ const sessionMenuItems = computed(() => {
       .map((group) => ({ key: `group:${group.group_id}`, title: group.name })),
     ...(groupId ? [{ key: "group:", title: tm("project.noGroup") }] : []),
   ];
-  // "move:<project id>" moves into a project; "move:" takes it out.
+  // Run branch only: "move:<project id>" moves into a project; "move:" takes
+  // the conversation out of its project.
   const targets = [
     ...projects.value
       .filter((project) => project.project_id !== projectId)
@@ -2218,7 +2257,7 @@ async function handleSessionMenu(key: string) {
   if (key.startsWith("group:")) {
     await moveSessionToGroup(
       session.session_id,
-      sessionProjectId(session.session_id),
+      session.project_id || sessionProjectId(session.session_id),
       key.slice(6) || null,
     );
   }

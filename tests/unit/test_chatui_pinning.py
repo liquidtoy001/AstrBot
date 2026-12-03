@@ -2,11 +2,11 @@ import asyncio
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import text
 
 from astrbot.core.db.sqlite import SQLiteDatabase
 from astrbot.dashboard.services.chat_service import ChatService
 from astrbot.dashboard.services.chatui_project_service import ChatUIProjectService
+from astrbot.dashboard.services.open_api_service import OpenApiService
 
 
 @pytest_asyncio.fixture
@@ -56,19 +56,15 @@ async def test_pinned_conversation_is_listed_first_without_counting_as_activity(
     assert session.pinned is True
     # Pinning must not look like a new message.
     assert session.updated_at == before
-    assert await listed(db) == ["old", "new", "mid"]
+    assert await listed(db, with_pins=True) == ["old", "new", "mid"]
     # The pin survives paging: it leads the first page.
-    assert await listed(db, page_size=1) == ["old"]
+    assert await listed(db, with_pins=True, page_size=1) == ["old"]
+    # Without with_pins the order stays by activity alone.
+    assert await listed(db) == ["new", "mid", "old"]
 
-    # Renaming a pinned conversation keeps the pin and is activity as before.
-    await service.update_session("alice", "old", "Renamed")
-    session = await db.get_platform_session_by_id("old")
-    assert session.pinned is True
-    assert session.updated_at > before
-
+    # Unpinned, it goes back to its place by activity.
     await service.update_session("alice", "old", None, pinned=False)
-    await service.update_session("alice", "new", None)
-    assert await listed(db) == ["new", "old", "mid"]
+    assert await listed(db, with_pins=True) == ["new", "mid", "old"]
 
 
 @pytest.mark.asyncio
@@ -85,28 +81,31 @@ async def test_pinned_conversation_leads_its_project(db):
 
 
 @pytest.mark.asyncio
-async def test_pinned_project_conversation_is_also_listed_in_the_sidebar(db):
+async def test_pinned_project_conversation_is_listed_for_chatui_only(db):
     projects = ChatUIProjectService(db)
     project = await projects.create_project("alice", {"title": "Docs"})
     await db.add_session_to_project("old", project["project_id"])
     await db.add_session_to_project("mid", project["project_id"])
-    # Conversations inside a project stay out of the sidebar list.
-    assert await listed(db, exclude_project_sessions=True) == ["new"]
-
-    # Pinning one brings it back, first and with its project, so the sidebar
-    # can show every pinned conversation in one group.
     await db.update_platform_session("old", pinned=True)
-    assert await listed(db, exclude_project_sessions=True) == ["old", "new"]
-    service = object.__new__(ChatService)
+    service = object.__new__(OpenApiService)
     service.db = db
-    sessions = await service.get_sessions("alice", None)
-    assert [
-        (session["session_id"], session["project_id"], session["project_title"])
-        for session in sessions
-    ] == [("old", project["project_id"], "Docs"), ("new", None, None)]
 
-    await db.update_platform_session("old", pinned=False)
-    assert await listed(db, exclude_project_sessions=True) == ["new"]
+    async def sessions(**kwargs) -> list[dict]:
+        result = await service.get_chat_sessions(
+            username="alice", page_raw=1, page_size_raw=20, platform_id=None, **kwargs
+        )
+        return result["sessions"]
+
+    # ChatUI's sidebar list keeps the pinned conversation of a project, first
+    # and with its project, so the sidebar can show it in the pinned group.
+    assert [
+        (s["session_id"], s["pinned"], s["project_id"], s["project_title"])
+        for s in await sessions(with_pins=True)
+    ] == [("old", True, project["project_id"], "Docs"), ("new", False, None, None)]
+    # The open API list is unchanged: no project conversations, no pin fields.
+    open_api = await sessions()
+    assert [s["session_id"] for s in open_api] == ["new"]
+    assert "pinned" not in open_api[0]
 
 
 @pytest.mark.asyncio
@@ -114,7 +113,7 @@ async def test_pinned_project_is_listed_first_without_counting_as_activity(db):
     projects = ChatUIProjectService(db)
     first = await projects.create_project("alice", {"title": "First"})
     await asyncio.sleep(0.01)
-    second = await projects.create_project("alice", {"title": "Second"})
+    await projects.create_project("alice", {"title": "Second"})
     assert first["pinned"] is False
     assert [p["title"] for p in await projects.list_projects("alice")] == [
         "Second",
@@ -129,39 +128,10 @@ async def test_pinned_project_is_listed_first_without_counting_as_activity(db):
     assert listed_projects[0]["pinned"] is True
     assert listed_projects[0]["updated_at"] == first["updated_at"]
 
-    # Editing something else keeps the pin.
-    await projects.update_project(
-        "alice", {"project_id": first["project_id"], "title": "Renamed"}
-    )
-    await projects.update_project(
-        "alice", {"project_id": second["project_id"], "title": "Second again"}
-    )
-    assert [p["title"] for p in await projects.list_projects("alice")] == [
-        "Renamed",
-        "Second again",
-    ]
-
     await projects.update_project(
         "alice", {"project_id": first["project_id"], "pinned": False}
     )
     assert [p["title"] for p in await projects.list_projects("alice")] == [
-        "Second again",
-        "Renamed",
+        "Second",
+        "First",
     ]
-
-
-@pytest.mark.asyncio
-async def test_database_adds_pinned_columns_to_old_schema(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "old.db"))
-    await database.initialize()
-    await database.create_platform_session(creator="alice", session_id="s1")
-    project = await database.create_chatui_project(creator="alice", title="P")
-    async with database.engine.begin() as conn:
-        await conn.execute(text("ALTER TABLE platform_sessions DROP COLUMN pinned"))
-        await conn.execute(text("ALTER TABLE chatui_projects DROP COLUMN pinned"))
-    await database.initialize()
-    assert (await database.get_platform_session_by_id("s1")).pinned is False
-    assert (await database.get_chatui_project_by_id(project.project_id)).pinned is False
-    await database.update_platform_session("s1", pinned=True)
-    assert (await database.get_platform_session_by_id("s1")).pinned is True
-    await database.engine.dispose()

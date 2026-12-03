@@ -99,6 +99,7 @@ ChatUI supports these common workflows:
 - Select the config profile, model provider, and model on the chat page; if Provider session separation is enabled, you can also choose a model for the current session only. The model button shows only the model name (hover to see the full provider ID), followed by the thinking level and a "Fast" chip.
 - Choose a thinking level (low / medium / high) for the current conversation at the top of the model selector; see [Thinking level](#thinking-level) below. Supported models also offer [Fast mode](#fast-mode).
 - Choose a permission mode for the current conversation (Workspace / Ask for approval / Full access) next to **+** in the input box. Tools that need approval show an approval card above the input box, and the outcome stays in the reply. See [Tool approval and permission modes](./tool-approval.md).
+- In **Settings → Subagents**, turn subagents on or off, select specialized agents, or select **Configure Specialized Agents** to create, edit, and delete them. Changes are saved to the profile the current conversation uses, the same settings as **Config → AI → Capabilities → Subagents**.
 - Send text, images, files, and voice input; uploaded attachments show previews and use file signature checks to help identify file types.
 - See the changes the model made to local files and undo a single change; see [File changes and undo](#file-changes-and-undo) below.
 - View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics. In a reply's run details, the title of a thinking block also counts commands run, files edited, sub-agents started, and other tool calls. Tool cards name the command that ran or the file that changed. A reply that started sub-agents shows one chip per sub-agent below it, marked with a star whose color identifies that sub-agent here and in the **Session** panel; select a chip to find it in the **Session** panel. When the model replies to returned sub-agent results, that reply is shown in the same bubble, below the reply that started those sub-agents, with one set of actions; it stays a separate bubble if a new user message or another proactive message (such as a scheduled reminder) came in between. Copying the bubble copies all of it, and regenerating reruns the turn that started the sub-agents.
@@ -132,23 +133,18 @@ The workspace path is stored on the server, so other browsers, scheduled tasks a
 
 ### Sidebar right-click menus and pinning
 
-Right-clicking a conversation or a project in the sidebar opens ChatUI's own menu instead of the browser's default one:
+Right-clicking a conversation or a project in the chat sidebar (or pressing the context menu key on a focused row) opens ChatUI's own menu instead of the browser's default one:
 
-- Conversation: **Edit conversation**, **Move to project** (choose the target in the submenu, or **No project** to take it out), **Pin** / **Unpin**, **Delete this conversation**.
-- Project: **Edit Project**, **Pin** / **Unpin**, **Delete project**.
+- Conversation: **Edit conversation**, **Pin** / **Unpin**, **Delete this conversation**.
+- Project: **Edit Project**, **New group**, **Pin** / **Unpin**, **Delete project**.
+- Group inside a project: **Rename group**, **Delete group**.
+- A conversation inside a project also has **Move to group** (when the project has groups).
 
-The two buttons shown on hover are now **Pin** and delete. The former pencil button (edit) moved into the right-click menu:
+The edit and delete buttons shown on hover stay as they were; pinning is only in the right-click menu.
 
-| Before | Now |
-| --- | --- |
-| Pencil button on a conversation | Right-click the conversation → **Edit conversation**, or double-click the conversation title in the header |
-| Pencil button on a project | Right-click the project → **Edit Project** |
+Pinned conversations are listed in a **Pinned** group at the top of the sidebar. A pinned conversation inside a project is listed there too, followed by its project name, and also comes first in its project; pinned projects come first in the project list. A pinned conversation inside a project and a pinned project show a small pin mark at the right of their row. Pins are stored on the server, so they apply in every browser and on every device, and pinning does not change a conversation's last-activity time.
 
-Pinned conversations are listed in a **Pinned** group at the top of the sidebar. A pinned conversation inside a project is listed there too, followed by its project name, and also comes first in its project with a pin mark next to its title; pinned projects come first in the project list. Pins are stored on the server, so they apply in every browser and on every device, and pinning does not change a conversation's last-activity time.
-
-Sidebar groups: **Pinned** at the top (only when something is pinned), then **Projects**, then **Recent conversations** (formerly **Conversations**; it lists the conversations that are in no project). The three group titles are shown in bold; a project is shown by its name only: the sidebar and the project page title no longer show the folder icon or an emoji, and the dialog for creating or editing a project no longer has the emoji button; the conversations inside a project are indented in smaller text.
-
-Outside the sidebar (messages, the input box and so on) the browser's default right-click menu still applies, for copying, pasting and similar actions.
+Outside the sidebar (messages, the input box and so on) the browser's default right-click menu still applies.
 
 ### Viewing bot sessions (read-only)
 
@@ -220,6 +216,32 @@ Other addresses (including third-party gateways) and other models do not show th
 
 > [!NOTE]
 > To keep message delivery ordered, keep only one ChatUI page open for the same browser session. If you open chat in multiple tabs, the system may ask you to reconnect.
+
+### Conversation project and workspace
+
+The pencil button on a conversation in the sidebar and the first item of its right-click menu used to rename it only (**Edit Session Name**). Both now open **Edit conversation**, with three fields:
+
+- **Session Name**: as before.
+- **Project**: choose a project to move the conversation into it, or **No project** to take it out.
+- **Workspace path**: the folder the Agent of this conversation uses to read and write files and run commands. Leave it empty to use the project's workspace; a conversation outside any project uses its own default folder. Enter an absolute local folder path, or the name of a subfolder of the AstrBot workspaces directory (`data/workspaces`), for example the folder another conversation or project already uses, so they share files. The folder must exist and be readable and writable. The value is written like a project's **Custom path** and takes priority over the project's workspace setting.
+
+You can also drag: drop a conversation, including one in the **Pinned** group, on a project in the sidebar to move it there. A conversation inside a project can be dropped on another project, or back on the **Conversations** list to take it out of its project. A conversation belongs to at most one project.
+
+After a move, the Agent of the conversation uses the workspace of its new project, or the conversation's own default folder when it is in no project, unless the conversation has its own workspace path. Files in the previous workspace are not moved.
+
+The workspace path is stored on the server, so other browsers, scheduled tasks and sub-agents use the same folder. When the conversation is in a project, the project's workspace files panel shows this folder for it. Conversations created with an API key cannot set a workspace path. Changing the path does not move the files in the previous folder.
+
+Deleting a project keeps its conversations; they appear in the **Conversations** list right away.
+
+### Groups inside a project
+
+Conversations in a project can be sorted into one level of groups, which helps in a project with many conversations:
+
+- Right-click a project → **New group** and enter a name. Groups are listed in the project before the conversations in no group, each followed by its number of conversations.
+- To move a conversation into a group, right-click it → **Move to group** → choose the group, or drag it onto the group (or onto a conversation in the group). Choose **No group**, or drop it on the project name, to bring it back to the project. A conversation dragged onto a group from outside the project first joins the project.
+- Click a group name to expand or collapse it. The collapsed state is kept in this browser only.
+- Right-click a group to **Rename group** or **Delete group**. Deleting a group does not delete its conversations; they return to the project. Deleting a project deletes its groups.
+- Groups have one level; a group cannot contain groups. A conversation moved to another project leaves its group.
 
 ## Visual Configuration
 

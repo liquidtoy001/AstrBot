@@ -13,7 +13,10 @@
     "streaming": "Streaming output",
     "streamingHint": "Show responses as they are generated. Applies only to ChatUI.",
     "reasoning": "Show reasoning",
-    "reasoningHint": "Display reasoning returned by the model. Applies only to ChatUI."
+    "reasoningHint": "Display reasoning returned by the model. Applies only to ChatUI.",
+    "subagents": "Subagents",
+    "subagentsHint": "Saved in the configuration this conversation uses.",
+    "subagentsUnavailable": "This configuration doesn't use AstrBot's built-in AI, so subagents aren't available."
   },
   "input": {
     "placeholder": "Ask anything...",
@@ -129,12 +132,13 @@
     "displayName": "Session Name",
     "displayNameUpdated": "Session name updated",
     "displayNameUpdateFailed": "Failed to update session name",
+    "pinned": "Pinned",
+    "pinFailed": "Failed to save the pin",
+    "moveToProject": "Move to project",
     "confirmDelete": "Are you sure you want to delete \"{name}\"? This action cannot be undone.",
     "edit": "Edit conversation",
     "project": "Project",
     "noProject": "No project",
-    "pinned": "Pinned",
-    "moveToProject": "Move to project",
     "workspacePath": "Workspace path",
     "workspacePathHint": "Leave empty to use the project's workspace or the default folder. Enter an absolute local folder path, or the name of a subfolder of the AstrBot workspaces directory.",
     "updateFailed": "Failed to save the conversation settings",

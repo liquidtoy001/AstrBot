@@ -64,8 +64,8 @@
           </span>
           <Pin
             v-if="project.pinned"
-            class="project-pin-mark"
             :size="13"
+            class="project-pin-mark"
             aria-hidden="true"
           />
           <span class="project-actions" @click.stop>
@@ -138,20 +138,25 @@
                   <span class="project-group-name">{{ row.group.name }}</span>
                   <span class="project-group-count">{{ row.count }}</span>
                 </div>
-                <SidebarSessionRow
+                <div
                   v-else-if="row.session"
-                  :class="{ 'in-group': row.session.group_id }"
-                  :session-id="row.session.session_id"
-                  :title="sessionTitle(row.session)"
-                  :active="activeSessionId === row.session.session_id"
-                  :running="sessionRunning(row.session.session_id)"
-                  :pinned="row.session.pinned"
-                  pin-mark
-                  nested
-                  @select="$emit('selectSession', row.session.session_id)"
-                  @toggle-pin="$emit('pinSession', row.session)"
-                  @delete="handleDeleteSession(project.project_id, row.session)"
-                  @menu="$emit('sessionMenu', $event, row.session)"
+                  class="project-session-row"
+                  :class="{
+                    active: activeSessionId === row.session.session_id,
+                    'in-group': row.session.group_id,
+                  }"
+                  role="button"
+                  tabindex="0"
+                  draggable="true"
+                  @dragstart="
+                    $event.dataTransfer?.setData(
+                      SESSION_DRAG_TYPE,
+                      row.session.session_id,
+                    )
+                  "
+                  @click="$emit('selectSession', row.session.session_id)"
+                  @keydown.enter="$emit('selectSession', row.session.session_id)"
+                  @keydown.space.prevent="$emit('selectSession', row.session.session_id)"
                   @dragover.stop="
                     handleSessionDragOver(
                       $event,
@@ -165,7 +170,55 @@
                       row.session.group_id || null,
                     )
                   "
-                />
+                  @contextmenu.prevent="
+                    $emit('sessionMenu', $event, row.session, project.project_id)
+                  "
+                >
+                  <span class="project-session-title">
+                    {{ sessionTitle(row.session) }}
+                  </span>
+                  <Pin
+                    v-if="row.session.pinned"
+                    :size="13"
+                    class="project-pin-mark"
+                    aria-hidden="true"
+                  />
+                  <span class="project-session-actions" @click.stop>
+                    <v-btn
+                      icon
+                      size="x-small"
+                      variant="text"
+                      class="project-action-btn"
+                      :title="tm('conversation.edit')"
+                      @click="
+                        $emit(
+                          'editSessionTitle',
+                          row.session.session_id,
+                          row.session.display_name || '',
+                        )
+                      "
+                    >
+                      <Pencil :size="15" />
+                    </v-btn>
+                    <v-btn
+                      icon
+                      size="x-small"
+                      variant="text"
+                      class="project-action-btn"
+                      :title="tm('actions.deleteChat')"
+                      @click="handleDeleteSession(project.project_id, row.session)"
+                    >
+                      <Trash2 :size="15" />
+                    </v-btn>
+                  </span>
+                  <v-progress-circular
+                    v-if="sessionRunning(row.session.session_id)"
+                    class="project-session-progress"
+                    indeterminate
+                    size="14"
+                    width="2"
+                  />
+                </div>
               </template>
             </template>
             <div v-else class="project-session-empty">
@@ -232,11 +285,10 @@ import {
   Plus,
   Trash2,
 } from "@lucide/vue";
+import ChatContextMenu from "@/components/chat/ChatContextMenu.vue";
 import { useI18n, useModuleI18n } from "@/i18n/composables";
 import { askForConfirmation, useConfirmDialog } from "@/utils/confirmDialog";
 import { SESSION_DRAG_TYPE } from "@/composables/useProjects";
-import ChatContextMenu from "@/components/chat/ChatContextMenu.vue";
-import SidebarSessionRow from "@/components/chat/SidebarSessionRow.vue";
 
 export interface Project {
   project_id: string;
@@ -248,6 +300,7 @@ export interface Project {
   resolved_workspace_path?: string | null;
   shared_memory?: boolean;
   memory_path?: string | null;
+  // Listed before the other projects.
   pinned?: boolean;
   created_at: string;
   updated_at: string;
@@ -256,8 +309,9 @@ export interface Project {
 export interface ProjectSession {
   session_id: string;
   display_name?: string | null;
-  workspace_path?: string | null;
+  // Listed first in its project and in the sidebar's pinned group.
   pinned?: boolean;
+  workspace_path?: string | null;
   // Group inside the project, or none for the project root.
   group_id?: string | null;
   updated_at: string;
@@ -292,14 +346,13 @@ const emit = defineEmits<{
   toggleProject: [projectId: string, expanded: boolean];
   selectSession: [sessionId: string];
   deleteSession: [sessionId: string, projectId: string];
-  moveSession: [sessionId: string, projectId: string];
   moveSessionToGroup: [sessionId: string, projectId: string, groupId: string | null];
   // A null group ID creates a group.
   saveGroup: [projectId: string, groupId: string | null, name: string];
   deleteGroup: [projectId: string, groupId: string];
   pinProject: [project: Project];
-  pinSession: [session: ProjectSession];
-  sessionMenu: [event: MouseEvent, session: ProjectSession];
+  sessionMenu: [event: MouseEvent, session: ProjectSession, projectId: string];
+  moveSession: [sessionId: string, projectId: string];
 }>();
 
 const { t } = useI18n();
@@ -413,6 +466,31 @@ function toggleGroup(groupId: string) {
   });
 }
 
+function handleProjectClick(project: Project) {
+  const nextExpanded = !isProjectExpanded(project.project_id);
+  setProjectExpanded(project.project_id, nextExpanded);
+  emit("selectProject", project.project_id);
+}
+
+function projectSessionList(projectId: string) {
+  return props.projectSessions[projectId] || [];
+}
+
+function sessionRunning(sessionId: string) {
+  return props.isSessionRunning?.(sessionId) || false;
+}
+
+function sessionTitle(session: ProjectSession) {
+  return session.display_name?.trim() || tm("conversation.newConversation");
+}
+
+async function handleDeleteProject(project: Project) {
+  const message = tm("project.confirmDelete", { title: project.title });
+  if (await askForConfirmation(message, confirmDialog)) {
+    emit("deleteProject", project.project_id);
+  }
+}
+
 /**
  * Rows of an expanded project: each group with its conversation count and,
  * unless collapsed, its conversations; then the conversations in no group.
@@ -513,31 +591,6 @@ async function handleProjectMenu(key: string) {
     if (await askForConfirmation(message, confirmDialog)) {
       emit("deleteGroup", project.project_id, group.group_id);
     }
-  }
-}
-
-function handleProjectClick(project: Project) {
-  const nextExpanded = !isProjectExpanded(project.project_id);
-  setProjectExpanded(project.project_id, nextExpanded);
-  emit("selectProject", project.project_id);
-}
-
-function projectSessionList(projectId: string) {
-  return props.projectSessions[projectId] || [];
-}
-
-function sessionRunning(sessionId: string) {
-  return props.isSessionRunning?.(sessionId) || false;
-}
-
-function sessionTitle(session: ProjectSession) {
-  return session.display_name?.trim() || tm("conversation.newConversation");
-}
-
-async function handleDeleteProject(project: Project) {
-  const message = tm("project.confirmDelete", { title: project.title });
-  if (await askForConfirmation(message, confirmDialog)) {
-    emit("deleteProject", project.project_id);
   }
 }
 
@@ -647,14 +700,19 @@ async function handleDeleteSession(projectId: string, session: ProjectSession) {
   padding-right: 56px;
 }
 
-.project-row.active {
-  background: var(--chat-session-selected-bg);
-}
-
 .project-row.drop-target {
-  background: var(--chat-session-active-bg);
+  background: rgba(var(--v-theme-primary), 0.12);
   outline: 1px dashed rgba(var(--v-theme-primary), 0.7);
   outline-offset: -1px;
+}
+
+.project-emoji {
+  width: 18px;
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
 }
 
 .project-title-wrap {
@@ -673,6 +731,14 @@ async function handleDeleteSession(projectId: string, session: ProjectSession) {
   white-space: nowrap;
   font-size: 14px;
   font-weight: 500;
+}
+
+.project-title {
+  flex: 0 1 auto;
+}
+
+.project-session-title {
+  flex: 1;
 }
 
 .project-chevron,
@@ -704,6 +770,48 @@ async function handleDeleteSession(projectId: string, session: ProjectSession) {
 
 .project-session-list {
   padding: 0 0 6px 12px;
+}
+
+.project-group-row {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: var(--astrbot-radius-navigation);
+  color: var(--chat-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.project-group-row:hover {
+  background: var(--chat-session-active-bg);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.project-group-row.drop-target {
+  background: var(--chat-session-active-bg);
+  outline: 1px dashed rgba(var(--v-theme-primary), 0.7);
+  outline-offset: -1px;
+}
+
+.project-group-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.project-group-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+.project-session-list .in-group {
+  width: calc(100% - 14px);
+  margin-left: 14px;
 }
 
 .project-group-row {

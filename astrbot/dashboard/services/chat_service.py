@@ -2066,9 +2066,6 @@ class ChatService:
                     "creator": session.creator,
                     "display_name": session.display_name,
                     "workspace_path": session.workspace_path,
-                    "pinned": session.pinned,
-                    "project_id": item["project_id"],
-                    "project_title": item["project_title"],
                     "is_group": session.is_group,
                     "created_at": to_utc_isoformat(session.created_at),
                     "updated_at": to_utc_isoformat(session.updated_at),
@@ -2239,7 +2236,6 @@ class ChatService:
                 "creator": session.creator,
                 "display_name": session.display_name,
                 "workspace_path": session.workspace_path,
-                "pinned": session.pinned,
                 "is_group": session.is_group,
                 "created_at": to_utc_isoformat(session.created_at),
                 "updated_at": to_utc_isoformat(session.updated_at),
@@ -2609,26 +2605,26 @@ class ChatService:
         username: str,
         session_id: str,
         display_name,
-        workspace_path: str | None = None,
         pinned: bool | None = None,
+        workspace_path: str | None = None,
     ) -> dict:
-        """Update the display name, workspace path and pin of an owned session.
+        """Update the display name, pin and workspace path of an owned session.
 
         Args:
             username: Dashboard username or API key identity.
-            session_id: ChatUI session ID.
-            display_name: New display name, or None to keep the current one.
+            session_id: Session to update.
+            display_name: New display name; None keeps the current one.
+            pinned: Whether the conversation is pinned; None keeps the state.
             workspace_path: Workspace path of this conversation, written like a
                 project's custom workspace path. An empty string restores the
                 project or default workspace; None keeps the current value.
-            pinned: Whether the conversation is pinned; None keeps the state.
 
         Returns:
             An empty dict.
 
         Raises:
-            ChatServiceError: If the session is inaccessible or the workspace
-                path is not allowed or not usable.
+            ChatServiceError: The session is missing or owned by someone else,
+                or the workspace path is not allowed or not usable.
         """
         session = await self.db.get_platform_session_by_id(session_id)
         if not session:
@@ -2651,8 +2647,8 @@ class ChatService:
         await self.db.update_platform_session(
             session_id=session_id,
             display_name=display_name,
-            workspace_path=workspace_path,
             pinned=pinned,
+            workspace_path=workspace_path,
         )
         return {}
 

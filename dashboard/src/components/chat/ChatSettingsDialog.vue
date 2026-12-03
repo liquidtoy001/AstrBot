@@ -108,75 +108,7 @@
             </template>
           </div>
 
-          <template v-else-if="activeSection === 'subagents'">
-            <div class="settings-item-subtitle agent-hint">
-              {{
-                agentShared ? tm("agentSettings.hint") : tm("agentSettings.hintOwn")
-              }}
-              <template v-if="agentProfileName">
-                {{ tm("agentSettings.profile", { name: agentProfileName }) }}
-              </template>
-              <span v-if="agentStatus" :class="{ 'agent-error': agentFailed }">
-                · {{ agentStatus }}
-              </span>
-            </div>
-            <div v-if="agentConfig && agentShared" class="settings-list">
-              <div class="settings-item settings-item-switch">
-                <div>
-                  <div class="settings-item-title">
-                    {{ tm("agentSettings.ownTitle") }}
-                  </div>
-                  <div class="settings-item-subtitle">
-                    {{ tm("agentSettings.ownHint") }}
-                  </div>
-                </div>
-                <v-btn
-                  variant="tonal"
-                  :loading="agentSaving"
-                  @click="createChatUiProfile"
-                >
-                  {{ tm("agentSettings.ownAction") }}
-                </v-btn>
-              </div>
-            </div>
-            <template v-if="agentConfig">
-              <AstrBotConfigV4
-                v-for="section in agentSections"
-                :key="section.key"
-                :metadata="section.metadata"
-                :iterable="agentConfig"
-                :metadata-key="section.key"
-              />
-            </template>
-            <div class="agent-actions">
-              <v-btn
-                variant="text"
-                prepend-icon="mdi-open-in-new"
-                @click="openPage('/subagent')"
-              >
-                {{ tm("agentSettings.subagentPage") }}
-              </v-btn>
-              <v-btn
-                variant="text"
-                prepend-icon="mdi-open-in-new"
-                @click="openPage('/config')"
-              >
-                {{ tm("agentSettings.open") }}
-              </v-btn>
-              <v-btn
-                v-if="agentConfig"
-                variant="tonal"
-                color="primary"
-                :loading="agentSaving"
-                :disabled="!agentDirty"
-                @click="saveAgentSettings"
-              >
-                {{ tm("agentSettings.save") }}
-              </v-btn>
-            </div>
-          </template>
-
-          <div v-else class="settings-list">
+          <div v-else-if="activeSection === 'chat'" class="settings-list">
             <div class="settings-item">
               <div class="settings-item-title">{{ tm("voice.sttModel") }}</div>
               <v-select
@@ -266,6 +198,64 @@
               />
             </div>
           </div>
+
+          <template v-else>
+            <div class="settings-list">
+              <div class="settings-item">
+                <div>
+                  <div class="settings-item-title">{{ tm("config.title") }}</div>
+                  <div class="settings-item-subtitle">
+                    {{ tm("settings.subagentsHint") }}
+                  </div>
+                </div>
+                <div class="text-break">{{ subagentConfigName }}</div>
+              </div>
+              <template v-if="!subagentConfigId" />
+              <div v-else-if="subagentRuntime !== 'astrbot'" class="settings-item">
+                <div class="settings-item-subtitle">
+                  {{ tm("settings.subagentsUnavailable") }}
+                </div>
+              </div>
+              <template v-else>
+                <div class="settings-item settings-item-switch">
+                  <div>
+                    <div class="settings-item-title">
+                      {{ tmMeta(`${subagentKey}.enabled.description`) }}
+                    </div>
+                    <div class="settings-item-subtitle">
+                      {{ tmMeta(`${subagentKey}.enabled.hint`) }}
+                    </div>
+                  </div>
+                  <v-switch
+                    :model-value="subagents.enabled"
+                    :aria-label="tmMeta(`${subagentKey}.enabled.description`)"
+                    color="primary"
+                    inset
+                    hide-details
+                    density="compact"
+                    @update:model-value="saveSubagents({ enabled: !!$event })"
+                  />
+                </div>
+                <div v-if="subagents.enabled" class="settings-item">
+                  <div>
+                    <div class="settings-item-title">
+                      {{ tmMeta(`${subagentKey}.config_ids.description`) }}
+                    </div>
+                    <div class="settings-item-subtitle">
+                      {{ tmMeta(`${subagentKey}.config_ids.hint`) }}
+                    </div>
+                  </div>
+                  <AgentConfigSelector
+                    :model-value="subagents.config_ids"
+                    @update:model-value="saveSubagents({ config_ids: $event })"
+                  />
+                </div>
+              </template>
+            </div>
+            <v-alert v-if="subagentError" type="error" variant="tonal" class="mt-4">
+              {{ subagentError }}
+            </v-alert>
+          </template>
         </v-card-text>
       </div>
     </v-card>
@@ -274,9 +264,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useRouter } from "vue-router";
-import { chatApi, configProfileApi, configRouteApi } from "@/api/v1";
-import AstrBotConfigV4 from "@/components/shared/AstrBotConfigV4.vue";
+import { configProfileApi, configRouteApi } from "@/api/v1";
+import AgentConfigSelector from "@/components/shared/AgentConfigSelector.vue";
+import {
+  getStoredSelectedChatConfigId,
+  resolveRoutedConfigId,
+} from "@/utils/chatConfigBinding";
 import {
   useI18n,
   useLanguageSwitcher,
@@ -299,6 +292,11 @@ const props = defineProps<{
   transportMode: TransportMode;
   sttProvider: string;
   sttProviders: { title: string; value: string }[];
+  // The config page's test chat: its page already shows the subagent
+  // settings, and saving there would overwrite changes made here.
+  hideSubagents?: boolean;
+  // Origin of the open conversation; empty for a chat not created yet.
+  sessionUmo?: string;
 }>();
 
 const emit = defineEmits<{
@@ -326,11 +324,15 @@ function openHeaderDialog(dialog: "update" | "account") {
 const sections = computed(() => [
   { id: "general", title: tm("settings.general"), icon: "mdi-cog-outline" },
   { id: "chat", title: tm("settings.chat"), icon: "mdi-message-outline" },
-  {
-    id: "subagents",
-    title: tm("agentSettings.title"),
-    icon: "mdi-account-multiple-outline",
-  },
+  ...(props.hideSubagents
+    ? []
+    : [
+        {
+          id: "subagents",
+          title: tm("settings.subagents"),
+          icon: "mdi-sitemap-outline",
+        },
+      ]),
 ]);
 const themeOptions = computed(() => [
   { title: tm("settings.light"), value: "light" },
@@ -346,152 +348,112 @@ const transportOptions = computed(() => [
   { title: tm("transport.websocket"), value: "websocket" },
 ]);
 
-// Sub-agent settings of the config profile this conversation uses, rendered
-// with the config page's own section (same labels, hints and validation) and
-// saved through the regular config profile API. Persona, context and computer
-// use settings stay on the config page: the persona group also edits the
-// shared persona itself, which reaches every bot that uses it.
-const AGENT_SECTIONS = ["subagents"];
-// Route that sends every ChatUI session to one profile (see UmopConfigRouter).
-const CHATUI_ROUTE = "webchat::";
+// Subagents are set per configuration file: this page edits the
+// `agent.config.subagents` of the configuration the conversation uses, with
+// the same labels and selector as Config -> AI -> Capabilities.
+const { tm: tmMeta } = useModuleI18n("features/config-metadata");
+const { tm: tmConfig } = useModuleI18n("features/config");
+const subagentKey = "ai_group.subagents.agent.config.subagents";
+// Empty until the conversation's configuration has loaded: the controls stay
+// hidden so nothing can be saved to another configuration.
+const subagentConfigId = ref("");
+const subagentConfigName = ref("");
+const subagentRuntime = ref("astrbot");
+const subagents = ref({ enabled: false, config_ids: [] as string[] });
+const subagentError = ref("");
+let subagentLoad = 0;
+let subagentSaves: Promise<void> = Promise.resolve();
+let subagentSavesPending = 0;
 
-const router = useRouter();
-const agentConfig = ref<Record<string, any> | null>(null);
-const agentMetadata = ref<Record<string, any> | null>(null);
-const agentSnapshot = ref("");
-const agentConfigId = ref("default");
-const agentProfileName = ref("");
-const agentShared = ref(true);
-const agentSaving = ref(false);
-const agentStatus = ref("");
-const agentFailed = ref(false);
-const agentSections = computed(() =>
-  AGENT_SECTIONS.filter((key) => agentMetadata.value?.[key]).map((key) => ({
-    key,
-    metadata: { [key]: agentMetadata.value?.[key] },
-  })),
-);
-const agentDirty = computed(
-  () => !!agentConfig.value && JSON.stringify(agentConfig.value) !== agentSnapshot.value,
-);
-
-function agentError(key: string, error: unknown) {
-  agentFailed.value = true;
-  agentStatus.value = tm(key, {
-    error: error instanceof Error ? error.message : String(error),
-  });
-}
-
-async function loadAgentSettings() {
-  agentStatus.value = "";
-  agentFailed.value = false;
-  try {
-    const routes = await configRouteApi.list();
-    const routing: Record<string, string> =
-      routes.data.status === "ok" ? routes.data.data.routing || {} : {};
-    if (props.sessionId) {
-      const settings = await chatApi.getSessionSettings(props.sessionId);
-      if (settings.data.status !== "ok") {
-        throw new Error(settings.data.message ?? undefined);
-      }
-      agentConfigId.value = settings.data.data.config_id || "default";
-      agentProfileName.value = settings.data.data.config_name || "";
-    } else {
-      // A new chat follows the ChatUI route, or the default profile.
-      agentConfigId.value = routing[CHATUI_ROUTE] || "default";
-      agentProfileName.value = agentConfigId.value;
-    }
-    // Shared when it is the default profile or a non-ChatUI route uses it.
-    agentShared.value =
-      agentConfigId.value === "default" ||
-      Object.entries(routing).some(
-        ([pattern, target]) =>
-          target === agentConfigId.value && !pattern.startsWith("webchat:"),
-      );
-    const profile = await configProfileApi.get(agentConfigId.value);
-    if (profile.data.status !== "ok") {
-      throw new Error(profile.data.message ?? undefined);
-    }
-    const data = profile.data.data as Record<string, any>;
-    agentConfig.value = data.config;
-    agentMetadata.value = data.metadata?.ai_group?.metadata || null;
-    agentSnapshot.value = JSON.stringify(data.config);
-  } catch (error) {
-    agentError("agentSettings.loadFailed", error);
-  }
-}
-
-async function saveAgentSettings() {
-  if (!agentConfig.value) return;
-  agentSaving.value = true;
-  agentStatus.value = "";
-  agentFailed.value = false;
-  try {
-    const response = await configProfileApi.update(
-      agentConfigId.value,
-      agentConfig.value,
-      {
-        validateStatus: (status) =>
-          (status >= 200 && status < 300) || status === 401,
-      },
-    );
-    if (response.status === 401) {
-      throw new Error(tm("agentSettings.needs2fa"));
-    }
-    if (response.data.status !== "ok") {
-      throw new Error(response.data.message ?? undefined);
-    }
-    agentSnapshot.value = JSON.stringify(agentConfig.value);
-    agentStatus.value = tm("agentSettings.saved");
-  } catch (error) {
-    agentError("agentSettings.failed", error);
-  } finally {
-    agentSaving.value = false;
-  }
-}
-
-// Copy the current profile into a ChatUI-only one and route all ChatUI
-// sessions to it, so these settings stop affecting bot platforms.
-async function createChatUiProfile() {
-  if (!agentConfig.value) return;
-  agentSaving.value = true;
-  agentStatus.value = "";
-  agentFailed.value = false;
-  try {
-    const created = await configProfileApi.create({
-      name: "ChatUI",
-      config: JSON.parse(agentSnapshot.value),
-    });
-    if (created.data.status !== "ok") {
-      throw new Error(created.data.message ?? undefined);
-    }
-    const route = await configRouteApi.upsert(CHATUI_ROUTE, {
-      config_id: created.data.data.conf_id,
-    });
-    if (route.data.status !== "ok") {
-      throw new Error(route.data.message ?? undefined);
-    }
-    await loadAgentSettings();
-    agentStatus.value = tm("agentSettings.ownDone");
-  } catch (error) {
-    agentError("agentSettings.failed", error);
-  } finally {
-    agentSaving.value = false;
-  }
+function readSubagents(config: any) {
+  const settings = config.agent?.config?.subagents || {};
+  return { enabled: !!settings.enabled, config_ids: settings.config_ids || [] };
 }
 
 watch(
-  () => [props.modelValue, activeSection.value, props.sessionId],
-  () => {
-    if (props.modelValue && activeSection.value === "subagents") {
-      void loadAgentSettings();
+  () =>
+    props.modelValue && activeSection.value === "subagents"
+      ? props.sessionUmo || ""
+      : null,
+  async (umo) => {
+    if (umo === null) return;
+    const load = ++subagentLoad;
+    subagentConfigId.value = "";
+    subagentConfigName.value = "";
+    subagentError.value = "";
+    try {
+      // An open conversation uses the configuration it is routed to. A chat
+      // not created yet gets the stored selection when it is created.
+      const configId = umo
+        ? resolveRoutedConfigId(
+            (await configRouteApi.list()).data.data?.routing || {},
+            umo,
+          )
+        : getStoredSelectedChatConfigId();
+      const [profile, profiles] = await Promise.all([
+        configProfileApi.get(configId),
+        configProfileApi.list(),
+      ]);
+      if (load !== subagentLoad) return;
+      const config = (profile.data.data as any).config || {};
+      subagentConfigName.value =
+        configId === "default"
+          ? tmConfig("configSelection.defaultConfig")
+          : String(
+              profiles.data.data?.info_list?.find((item) => item.id === configId)
+                ?.name || configId,
+            );
+      subagentRuntime.value = config.agent?.runtime || "astrbot";
+      subagents.value = readSubagents(config);
+      subagentConfigId.value = configId;
+    } catch (err: any) {
+      if (load !== subagentLoad) return;
+      subagentError.value = err.response?.data?.message || String(err);
     }
   },
 );
 
-function openPage(path: string) {
-  emit("update:modelValue", false);
-  void router.push(path);
+function saveSubagents(change: Partial<typeof subagents.value>) {
+  const configId = subagentConfigId.value;
+  if (!configId) return;
+  subagents.value = { ...subagents.value, ...change };
+  subagentError.value = "";
+  subagentSavesPending += 1;
+  // One save at a time, each for the configuration shown when it was made.
+  subagentSaves = subagentSaves.then(async () => {
+    let failed = false;
+    try {
+      // Read the latest content so the rest of the configuration is saved unchanged.
+      const profile = await configProfileApi.get(configId);
+      const config = (profile.data.data as any).config || {};
+      config.agent ??= {};
+      config.agent.config ??= {};
+      config.agent.config.subagents = {
+        ...config.agent.config.subagents,
+        ...change,
+      };
+      const res = await configProfileApi.update(configId, config);
+      if (res.data.status !== "ok") throw new Error(res.data.message || "");
+    } catch (err: any) {
+      failed = true;
+      if (subagentConfigId.value === configId) {
+        subagentError.value =
+          err.response?.data?.message || err.message || String(err);
+      }
+    }
+    subagentSavesPending -= 1;
+    // After a failure, show what is actually saved once nothing is queued.
+    if (failed && !subagentSavesPending && subagentConfigId.value === configId) {
+      try {
+        const profile = await configProfileApi.get(configId);
+        if (!subagentSavesPending && subagentConfigId.value === configId) {
+          subagents.value = readSubagents((profile.data.data as any).config || {});
+        }
+      } catch {
+        // The error above is already shown.
+      }
+    }
+  });
 }
 </script>
 

@@ -201,16 +201,16 @@ test("pinning a conversation saves the new state and reloads the list it is in",
   // A conversation inside a project is listed in the pinned group and in its
   // project, so both lists reload.
   chat.calls.length = 0;
-  await chat.toggleSessionPin({ session_id: "s2", pinned: true });
+  await chat.toggleSessionPin({ session_id: "s2", pinned: true, project_id: "p1" });
   assert.deepEqual(plain(chat.calls), [
     ["update", "s2", { pinned: false }],
     ["getSessions"],
     ["loadProjectSessions", "p1"],
   ]);
 
-  // The project is known from the sidebar list even before it was opened.
+  // The pinned conversation carries its project even before it was opened.
   chat.calls.length = 0;
-  await chat.toggleSessionPin({ session_id: "s3", pinned: true });
+  await chat.toggleSessionPin({ session_id: "s3", pinned: true, project_id: "p9" });
   assert.deepEqual(plain(chat.calls.slice(1)), [
     ["getSessions"],
     ["loadProjectSessions", "p9"],
@@ -220,11 +220,11 @@ test("pinning a conversation saves the new state and reloads the list it is in",
     chatApi: { updateSession: async () => ({ data: { status: "error" } }) },
   });
   await failing.toggleSessionPin({ session_id: "s1" });
-  assert.deepEqual(failing.calls, [["toast.error", "conversation.updateFailed"]]);
+  assert.deepEqual(failing.calls, [["toast.error", "conversation.pinFailed"]]);
 
   const project = chatContext({ setProjectPinned: async () => false });
   await project.toggleProjectPin({ project_id: "p1", pinned: false });
-  assert.deepEqual(project.calls, [["toast.error", "conversation.updateFailed"]]);
+  assert.deepEqual(project.calls, [["toast.error", "conversation.pinFailed"]]);
 });
 
 test("the conversation menu acts on the conversation it was opened on", async () => {

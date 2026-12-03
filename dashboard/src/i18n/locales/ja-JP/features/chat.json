@@ -13,7 +13,10 @@
     "streaming": "ストリーミング出力",
     "streamingHint": "生成中の回答を順次表示します。ChatUI にのみ適用されます。",
     "reasoning": "思考内容を表示",
-    "reasoningHint": "モデルが返した思考過程を表示します。ChatUI にのみ適用されます。"
+    "reasoningHint": "モデルが返した思考過程を表示します。ChatUI にのみ適用されます。",
+    "subagents": "サブエージェント",
+    "subagentsHint": "この会話で使用している設定ファイルに保存されます。",
+    "subagentsUnavailable": "この設定ファイルは AstrBot 内蔵 AI を使用していないため、サブエージェントは利用できません。"
   },
   "input": {
     "placeholder": "何でも聞いてください",
@@ -129,12 +132,13 @@
     "displayName": "セッション名",
     "displayNameUpdated": "セッション名を更新しました",
     "displayNameUpdateFailed": "セッション名の更新に失敗しました",
+    "pinned": "ピン留め",
+    "pinFailed": "ピン留めを保存できませんでした",
+    "moveToProject": "プロジェクトに移動",
     "confirmDelete": "「{name}」を削除しますか？この操作は元に戻せません。",
     "edit": "会話を編集",
     "project": "プロジェクト",
     "noProject": "プロジェクトなし",
-    "pinned": "ピン留め",
-    "moveToProject": "プロジェクトに移動",
     "workspacePath": "ワークスペースのパス",
     "workspacePathHint": "空欄の場合は、プロジェクトのワークスペースまたは既定のフォルダーを使用します。ローカルフォルダーの絶対パス、または AstrBot ワークスペースディレクトリ内のサブフォルダー名を入力できます。",
     "updateFailed": "会話設定の保存に失敗しました",

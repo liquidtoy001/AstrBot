@@ -1180,8 +1180,13 @@ class TestBackupIntegration:
             ),
         ],
         ids=[
-            "agent-config", "umo-alias", "umo-sender", "provider-stats",
-            "api-key", "revoked-api-key", "project-group",
+            "agent-config",
+            "umo-alias",
+            "umo-sender",
+            "provider-stats",
+            "api-key",
+            "revoked-api-key",
+            "project-group",
             "project-session-group",
         ],
     )
@@ -1211,7 +1216,9 @@ class TestBackupIntegration:
                 async with session.begin():
                     primary_key = next(iter(model.__table__.primary_key)).name
                     stale_key = (
-                        "stale-record" if isinstance(data.get(primary_key), str) else 999
+                        "stale-record"
+                        if isinstance(data.get(primary_key), str)
+                        else 999
                     )
                     session.add(model(**(data | {primary_key: stale_key})))
             exporter = AstrBotExporter(
@@ -1276,7 +1283,9 @@ class TestBackupIntegration:
             restored = ViewStore(Path(target.db_path))
             assert restored.get(view["id"]) == store.get(view["id"])
             assert restored.begin(view["id"], action) == receipt
-            restored_history = await target.get_platform_message_history_by_id(history.id)
+            restored_history = await target.get_platform_message_history_by_id(
+                history.id
+            )
             assert restored_history.content == history.content
         finally:
             await source.engine.dispose()

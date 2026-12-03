@@ -275,7 +275,8 @@ test("saving the dialog sends the path only when it changed and moves the conver
     workspace_path: "",
   });
   assert.deepEqual(plain(chat.calls.slice(0, 2)), [
-    ["update", "s2", { display_name: "Renamed", workspace_path: "" }],
+    // Only the fields that changed are sent.
+    ["update", "s2", { workspace_path: "" }],
     ["remove", "s2"],
   ]);
   assert.equal(chat.projectSessionsById.value.p1[0].workspace_path, null);
