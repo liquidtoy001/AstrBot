@@ -167,7 +167,14 @@ class ChatUIProjectService:
 
         await self._get_owned_project(username, project_id)
         sessions = await self.db.get_project_sessions(project_id)
-        return [self._serialize_session(session) for session in sessions]
+        group_ids = await self.db.get_project_session_group_ids(project_id)
+        return [
+            {
+                **self._serialize_session(session),
+                "group_id": group_ids.get(session.session_id),
+            }
+            for session in sessions
+        ]
 
     async def get_project_sessions_from_query(
         self,
@@ -175,6 +182,78 @@ class ChatUIProjectService:
         project_id: str | None,
     ) -> list[dict]:
         return await self.get_project_sessions(username, project_id)
+
+    async def list_groups(self, username: str, project_id: str) -> list[dict]:
+        """List the conversation groups of an owned project."""
+        await self._get_owned_project(username, project_id)
+        groups = await self.db.get_chatui_project_groups(project_id)
+        return [self._serialize_group(group) for group in groups]
+
+    async def create_group(
+        self, username: str, project_id: str, name: str | None
+    ) -> dict:
+        """Create a conversation group in an owned project.
+
+        Args:
+            username: Dashboard username.
+            project_id: ChatUI project ID.
+            name: Group name.
+
+        Returns:
+            The new group.
+
+        Raises:
+            ChatUIProjectServiceError: If the name is empty or the project is not
+                the user's.
+        """
+        name = (name or "").strip()
+        if not name:
+            raise ChatUIProjectServiceError("Missing key: name")
+        await self._get_owned_project(username, project_id)
+        group = await self.db.create_chatui_project_group(project_id, name)
+        return self._serialize_group(group)
+
+    async def rename_group(
+        self, username: str, project_id: str, group_id: str, name: str | None
+    ) -> None:
+        name = (name or "").strip()
+        if not name:
+            raise ChatUIProjectServiceError("Missing key: name")
+        await self._get_owned_group(username, project_id, group_id)
+        await self.db.rename_chatui_project_group(group_id, name)
+
+    async def delete_group(self, username: str, project_id: str, group_id: str) -> None:
+        """Delete a group; its conversations stay in the project root."""
+        await self._get_owned_group(username, project_id, group_id)
+        await self.db.delete_chatui_project_group(group_id)
+
+    async def set_session_group(
+        self,
+        username: str,
+        project_id: str,
+        session_id: str,
+        group_id: str | None,
+    ) -> None:
+        """Move a project conversation into one of its groups, or to the root.
+
+        Args:
+            username: Dashboard username.
+            project_id: ChatUI project ID.
+            session_id: Conversation in that project.
+            group_id: Group in the same project, or None for the project root.
+
+        Raises:
+            ChatUIProjectServiceError: If the conversation is not in the project or
+                the group belongs to another project or user.
+        """
+        await self._get_owned_project(username, project_id)
+        await self._get_owned_session(username, session_id)
+        session_project = await self.db.get_project_by_session(session_id, username)
+        if not session_project or session_project.project_id != project_id:
+            raise ChatUIProjectServiceError("Session does not belong to this project")
+        if group_id:
+            await self._get_owned_group(username, project_id, group_id)
+        await self.db.set_session_project_group(session_id, group_id or None)
 
     async def list_workspace_files(
         self,
@@ -466,6 +545,13 @@ class ChatUIProjectService:
             raise ChatUIProjectServiceError("Permission denied")
         return project
 
+    async def _get_owned_group(self, username: str, project_id: str, group_id: str):
+        await self._get_owned_project(username, project_id)
+        group = await self.db.get_chatui_project_group(group_id)
+        if not group or group.project_id != project_id:
+            raise ChatUIProjectServiceError(f"Group {group_id} not found")
+        return group
+
     async def _get_owned_session(self, username: str, session_id: str):
         session = await self.db.get_platform_session_by_id(session_id)
         if not session:
@@ -505,6 +591,15 @@ class ChatUIProjectService:
             "pinned": project.pinned,
             "created_at": to_utc_isoformat(project.created_at),
             "updated_at": to_utc_isoformat(project.updated_at),
+        }
+
+    @staticmethod
+    def _serialize_group(group) -> dict:
+        return {
+            "group_id": group.group_id,
+            "project_id": group.project_id,
+            "name": group.name,
+            "created_at": to_utc_isoformat(group.created_at),
         }
 
     @staticmethod

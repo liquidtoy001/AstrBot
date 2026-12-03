@@ -21,6 +21,7 @@ export interface ChatPreferences {
     transportMode?: string;
     sttProvider?: string;
     expandedProjectIds?: string[];
+    collapsedProjectGroupIds?: string[];
     projectsExpanded?: boolean;
     sessionsExpanded?: boolean;
     navigationInSidebar?: boolean;

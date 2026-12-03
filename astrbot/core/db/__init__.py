@@ -13,6 +13,7 @@ from astrbot.core.db.po import (
     ApiKey,
     Attachment,
     ChatUIProject,
+    ChatUIProjectGroup,
     CommandConfig,
     CommandConflict,
     ConversationRead,
@@ -1059,4 +1060,49 @@ class BaseDatabase(abc.ABC):
         self, session_id: str, creator: str
     ) -> ChatUIProject | None:
         """Get the project that a session belongs to."""
+        ...
+
+    @abc.abstractmethod
+    async def create_chatui_project_group(
+        self, project_id: str, name: str
+    ) -> ChatUIProjectGroup:
+        """Create a conversation group inside a project."""
+        ...
+
+    @abc.abstractmethod
+    async def get_chatui_project_groups(
+        self, project_id: str
+    ) -> list[ChatUIProjectGroup]:
+        """List a project's conversation groups, oldest first."""
+        ...
+
+    @abc.abstractmethod
+    async def get_chatui_project_group(
+        self, group_id: str
+    ) -> ChatUIProjectGroup | None:
+        """Get a conversation group by its ID."""
+        ...
+
+    @abc.abstractmethod
+    async def rename_chatui_project_group(self, group_id: str, name: str) -> None:
+        """Rename a conversation group."""
+        ...
+
+    @abc.abstractmethod
+    async def delete_chatui_project_group(self, group_id: str) -> None:
+        """Delete a group; its conversations go back to the project root."""
+        ...
+
+    @abc.abstractmethod
+    async def set_session_project_group(
+        self, session_id: str, group_id: str | None
+    ) -> None:
+        """Move a project conversation into a group, or to the root with None."""
+        ...
+
+    @abc.abstractmethod
+    async def get_project_session_group_ids(
+        self, project_id: str
+    ) -> dict[str, str | None]:
+        """Map each conversation in a project to its group ID (or None)."""
         ...

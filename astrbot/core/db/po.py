@@ -656,6 +656,27 @@ class ChatUIProject(TimestampMixin, SQLModel, table=True):
     )
 
 
+class ChatUIProjectGroup(TimestampMixin, SQLModel, table=True):
+    """A collapsible group of conversations inside a ChatUI project."""
+
+    __tablename__: str = "chatui_project_groups"
+
+    inner_id: int | None = Field(
+        primary_key=True,
+        sa_column_kwargs={"autoincrement": True},
+        default=None,
+    )
+    group_id: str = Field(
+        max_length=36,
+        nullable=False,
+        unique=True,
+        default_factory=lambda: str(uuid.uuid4()),
+    )
+    project_id: str = Field(nullable=False, max_length=36)
+    """Project ID from ChatUIProject"""
+    name: str = Field(nullable=False, max_length=255)
+
+
 class SessionProjectRelation(SQLModel, table=True):
     """This class represents the relationship between platform sessions and ChatUI projects."""
 
@@ -670,6 +691,8 @@ class SessionProjectRelation(SQLModel, table=True):
     """Session ID from PlatformSession"""
     project_id: str = Field(nullable=False, max_length=36)
     """Project ID from ChatUIProject"""
+    group_id: str | None = Field(default=None, max_length=36)
+    """Group inside the project, or None for the project root"""
 
     __table_args__ = (
         UniqueConstraint(

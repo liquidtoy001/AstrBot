@@ -107,7 +107,9 @@ To return to the model configured in the selected profile, open the model select
 Right-clicking a conversation or a project in the chat sidebar (or pressing the context menu key on a focused row) opens ChatUI's own menu instead of the browser's default one:
 
 - Conversation: **Edit conversation**, **Pin** / **Unpin**, **Delete this conversation**.
-- Project: **Edit Project**, **Pin** / **Unpin**, **Delete project**.
+- Project: **Edit Project**, **New group**, **Pin** / **Unpin**, **Delete project**.
+- Group inside a project: **Rename group**, **Delete group**.
+- A conversation inside a project also has **Move to group** (when the project has groups).
 
 The edit and delete buttons shown on hover stay as they were; pinning is only in the right-click menu.
 
@@ -133,6 +135,16 @@ After a move, the Agent of the conversation uses the workspace of its new projec
 The workspace path is stored on the server, so other browsers, scheduled tasks and sub-agents use the same folder. When the conversation is in a project, the project's workspace files panel shows this folder for it. Conversations created with an API key cannot set a workspace path. Changing the path does not move the files in the previous folder.
 
 Deleting a project keeps its conversations; they appear in the **Conversations** list right away.
+
+### Groups inside a project
+
+Conversations in a project can be sorted into one level of groups, which helps in a project with many conversations:
+
+- Right-click a project → **New group** and enter a name. Groups are listed in the project before the conversations in no group, each followed by its number of conversations.
+- To move a conversation into a group, right-click it → **Move to group** → choose the group, or drag it onto the group (or onto a conversation in the group). Choose **No group**, or drop it on the project name, to bring it back to the project. A conversation dragged onto a group from outside the project first joins the project.
+- Click a group name to expand or collapse it. The collapsed state is kept in this browser only.
+- Right-click a group to **Rename group** or **Delete group**. Deleting a group does not delete its conversations; they return to the project. Deleting a project deletes its groups.
+- Groups have one level; a group cannot contain groups. A conversation moved to another project leaves its group.
 
 ## Visual Configuration
 

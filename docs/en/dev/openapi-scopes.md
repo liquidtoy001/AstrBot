@@ -153,8 +153,13 @@ Use chat capabilities and manage ChatUI sessions and projects.
 | `GET` | `/api/v1/chat/projects/{project_id}` | — |
 | `PATCH` | `/api/v1/chat/projects/{project_id}` | — |
 | `DELETE` | `/api/v1/chat/projects/{project_id}` | — |
+| `GET` | `/api/v1/chat/projects/{project_id}/groups` | — |
+| `POST` | `/api/v1/chat/projects/{project_id}/groups` | — |
+| `PATCH` | `/api/v1/chat/projects/{project_id}/groups/{group_id}` | — |
+| `DELETE` | `/api/v1/chat/projects/{project_id}/groups/{group_id}` | — |
 | `GET` | `/api/v1/chat/projects/{project_id}/sessions` | — |
 | `POST` | `/api/v1/chat/projects/{project_id}/sessions/{session_id}` | — |
+| `PUT` | `/api/v1/chat/projects/{project_id}/sessions/{session_id}/group` | — |
 | `GET` | `/api/v1/chat/projects/{project_id}/workspace/file` | — |
 | `GET` | `/api/v1/chat/projects/{project_id}/workspace/file/download` | — |
 | `GET` | `/api/v1/chat/projects/{project_id}/workspace/files` | — |
