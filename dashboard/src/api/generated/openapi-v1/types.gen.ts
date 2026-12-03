@@ -115,6 +115,10 @@ export type ChatMessageRegenerateRequest = {
     flags?: ChatFlags;
 };
 
+export type ChatProjectGroupRequest = {
+    name?: string;
+};
+
 export type ChatProjectRequest = {
     title?: string;
     emoji?: string;
@@ -133,6 +137,13 @@ export type ChatProjectRequest = {
  * Workspace mode. API key callers may use only session or project; project is the default.
  */
 export type workspace_type = 'session' | 'project' | 'custom';
+
+export type ChatProjectSessionGroupRequest = {
+    /**
+     * Group in the same project, or null for the project root.
+     */
+    group_id?: (string) | null;
+};
 
 export type ChatRequest = {
     /**
@@ -1816,6 +1827,62 @@ export type AddChatProjectSessionData = {
 export type AddChatProjectSessionResponse = (SuccessEnvelope);
 
 export type AddChatProjectSessionError = unknown;
+
+export type ListChatProjectGroupsData = {
+    path: {
+        project_id: string;
+    };
+};
+
+export type ListChatProjectGroupsResponse = (SuccessEnvelope);
+
+export type ListChatProjectGroupsError = unknown;
+
+export type CreateChatProjectGroupData = {
+    body: ChatProjectGroupRequest;
+    path: {
+        project_id: string;
+    };
+};
+
+export type CreateChatProjectGroupResponse = (SuccessEnvelope);
+
+export type CreateChatProjectGroupError = unknown;
+
+export type RenameChatProjectGroupData = {
+    body: ChatProjectGroupRequest;
+    path: {
+        group_id: string;
+        project_id: string;
+    };
+};
+
+export type RenameChatProjectGroupResponse = (SuccessEnvelope);
+
+export type RenameChatProjectGroupError = unknown;
+
+export type DeleteChatProjectGroupData = {
+    path: {
+        group_id: string;
+        project_id: string;
+    };
+};
+
+export type DeleteChatProjectGroupResponse = (SuccessEnvelope);
+
+export type DeleteChatProjectGroupError = unknown;
+
+export type SetChatProjectSessionGroupData = {
+    body: ChatProjectSessionGroupRequest;
+    path: {
+        project_id: string;
+        session_id: string;
+    };
+};
+
+export type SetChatProjectSessionGroupResponse = (SuccessEnvelope);
+
+export type SetChatProjectSessionGroupError = unknown;
 
 export type RemoveChatProjectSessionData = {
     path: {

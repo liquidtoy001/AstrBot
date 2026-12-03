@@ -21,6 +21,7 @@ from astrbot.core.db.po import (
     ApiKey,
     Attachment,
     ChatUIProject,
+    ChatUIProjectGroup,
     CommandConfig,
     CommandConflict,
     ConversationEvent,
@@ -177,6 +178,7 @@ class SQLiteDatabase(BaseDatabase):
             await self._ensure_persona_columns(conn)
             await self._ensure_platform_message_history_event_columns(conn)
             await self._ensure_chatui_project_workspace_columns(conn)
+            await self._ensure_session_project_group_column(conn)
             # The table-level unique constraint already provides an index for UMO
             # lookups. Older schemas also created this redundant explicit index.
             await conn.execute(text("DROP INDEX IF EXISTS ix_umo_aliases_umo"))
@@ -286,6 +288,20 @@ class SQLiteDatabase(BaseDatabase):
                 "AND (LOWER(workspace_type) = 'custom' OR workspace_path IS NOT NULL)"
             )
         )
+
+    async def _ensure_session_project_group_column(self, conn) -> None:
+        """Ensure session_project_relations has the project group column."""
+        result = await conn.execute(
+            text("PRAGMA table_info(session_project_relations)")
+        )
+        columns = {row[1] for row in result.fetchall()}
+        if "group_id" not in columns:
+            await conn.execute(
+                text(
+                    "ALTER TABLE session_project_relations "
+                    "ADD COLUMN group_id VARCHAR(36)"
+                )
+            )
 
     # ====
     # Platform Statistics
@@ -2735,6 +2751,11 @@ class SQLiteDatabase(BaseDatabase):
                         col(SessionProjectRelation.project_id) == project_id,
                     ),
                 )
+                await session.execute(
+                    delete(ChatUIProjectGroup).where(
+                        col(ChatUIProjectGroup.project_id) == project_id,
+                    ),
+                )
                 # Then delete the project
                 await session.execute(
                     delete(ChatUIProject).where(
@@ -2821,6 +2842,98 @@ class SQLiteDatabase(BaseDatabase):
                 ),
             )
             return result.scalar_one_or_none()
+
+    async def create_chatui_project_group(
+        self, project_id: str, name: str
+    ) -> ChatUIProjectGroup:
+        """Create a conversation group inside a project."""
+        async with self.get_db() as session:
+            session: AsyncSession
+            async with session.begin():
+                group = ChatUIProjectGroup(project_id=project_id, name=name)
+                session.add(group)
+                await session.flush()
+                await session.refresh(group)
+                return group
+
+    async def get_chatui_project_groups(
+        self, project_id: str
+    ) -> list[ChatUIProjectGroup]:
+        """List a project's conversation groups, oldest first."""
+        async with self.get_db() as session:
+            session: AsyncSession
+            result = await session.execute(
+                select(ChatUIProjectGroup)
+                .where(col(ChatUIProjectGroup.project_id) == project_id)
+                .order_by(col(ChatUIProjectGroup.created_at)),
+            )
+            return list(result.scalars().all())
+
+    async def get_chatui_project_group(
+        self, group_id: str
+    ) -> ChatUIProjectGroup | None:
+        """Get a conversation group by its ID."""
+        async with self.get_db() as session:
+            session: AsyncSession
+            result = await session.execute(
+                select(ChatUIProjectGroup).where(
+                    col(ChatUIProjectGroup.group_id) == group_id
+                ),
+            )
+            return result.scalar_one_or_none()
+
+    async def rename_chatui_project_group(self, group_id: str, name: str) -> None:
+        """Rename a conversation group."""
+        async with self.get_db() as session:
+            session: AsyncSession
+            async with session.begin():
+                await session.execute(
+                    update(ChatUIProjectGroup)
+                    .where(col(ChatUIProjectGroup.group_id) == group_id)
+                    .values(name=name),
+                )
+
+    async def delete_chatui_project_group(self, group_id: str) -> None:
+        """Delete a group; its conversations go back to the project root."""
+        async with self.get_db() as session:
+            session: AsyncSession
+            async with session.begin():
+                await session.execute(
+                    update(SessionProjectRelation)
+                    .where(col(SessionProjectRelation.group_id) == group_id)
+                    .values(group_id=None),
+                )
+                await session.execute(
+                    delete(ChatUIProjectGroup).where(
+                        col(ChatUIProjectGroup.group_id) == group_id
+                    ),
+                )
+
+    async def set_session_project_group(
+        self, session_id: str, group_id: str | None
+    ) -> None:
+        """Move a project conversation into a group, or to the root with None."""
+        async with self.get_db() as session:
+            session: AsyncSession
+            async with session.begin():
+                await session.execute(
+                    update(SessionProjectRelation)
+                    .where(col(SessionProjectRelation.session_id) == session_id)
+                    .values(group_id=group_id),
+                )
+
+    async def get_project_session_group_ids(
+        self, project_id: str
+    ) -> dict[str, str | None]:
+        """Map each conversation in a project to its group ID (or None)."""
+        async with self.get_db() as session:
+            session: AsyncSession
+            result = await session.execute(
+                select(
+                    SessionProjectRelation.session_id, SessionProjectRelation.group_id
+                ).where(col(SessionProjectRelation.project_id) == project_id),
+            )
+            return dict(result.all())
 
     # ====
     # Cron Job Management

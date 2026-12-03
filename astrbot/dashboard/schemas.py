@@ -116,6 +116,17 @@ class PipInstallRequest(OpenModel):
     mirror: str | None = None
 
 
+class ChatProjectGroupRequest(OpenModel):
+    name: str | None = None
+
+
+class ChatProjectSessionGroupRequest(OpenModel):
+    group_id: str | None = Field(
+        default=None,
+        description="Group in the same project, or null for the project root.",
+    )
+
+
 class ChatProjectRequest(OpenModel):
     project_id: str | None = None
     title: str | None = None
