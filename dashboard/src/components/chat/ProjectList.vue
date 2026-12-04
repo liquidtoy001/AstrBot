@@ -49,8 +49,8 @@
           role="button"
           tabindex="0"
           @click="handleProjectClick(project)"
-          @keydown.enter="handleProjectClick(project)"
-          @keydown.space.prevent="handleProjectClick(project)"
+          @keydown.enter.self="handleProjectClick(project)"
+          @keydown.space.self.prevent="handleProjectClick(project)"
           @contextmenu.prevent="openProjectMenu($event, project, null)"
         >
           <span class="project-title-wrap">
@@ -155,8 +155,8 @@
                     )
                   "
                   @click="$emit('selectSession', row.session.session_id)"
-                  @keydown.enter="$emit('selectSession', row.session.session_id)"
-                  @keydown.space.prevent="$emit('selectSession', row.session.session_id)"
+                  @keydown.enter.self="$emit('selectSession', row.session.session_id)"
+                  @keydown.space.self.prevent="$emit('selectSession', row.session.session_id)"
                   @dragover.stop="
                     handleSessionDragOver(
                       $event,
