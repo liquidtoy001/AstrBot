@@ -186,8 +186,9 @@
             @dragstart="
               $event.dataTransfer?.setData(SESSION_DRAG_TYPE, session.session_id)
             "
+            :pinned="session.pinned"
             @select="selectSession(session.session_id)"
-            @edit="openSessionEditDialog(session.session_id)"
+            @toggle-pin="toggleSessionPin(session)"
             @delete="deleteSidebarSession(session)"
             @menu="openSessionMenu($event, session)"
           />
@@ -208,12 +209,15 @@
           @toggle-project="handleProjectToggle"
           @select-project="selectProject"
           @select-session="selectProjectSession"
-          @edit-session-title="openSessionEditDialog"
           @delete-session="deleteProjectSession"
           @move-session-to-group="moveSessionToGroup"
           @save-group="saveProjectGroup"
           @delete-group="deleteProjectGroup"
           @pin-project="toggleProjectPin"
+          @pin-session="
+            (session, projectId) =>
+              toggleSessionPin({ ...session, project_id: projectId })
+          "
           @session-menu="
             (event, session, projectId) =>
               openSessionMenu(event, { ...session, project_id: projectId })
@@ -267,8 +271,9 @@
             @dragstart="
               $event.dataTransfer?.setData(SESSION_DRAG_TYPE, session.session_id)
             "
+            :pinned="session.pinned"
             @select="selectSession(session.session_id)"
-            @edit="openSessionEditDialog(session.session_id)"
+            @toggle-pin="toggleSessionPin(session)"
             @delete="deleteSidebarSession(session)"
             @menu="openSessionMenu($event, session)"
           />

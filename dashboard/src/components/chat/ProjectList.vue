@@ -189,16 +189,11 @@
                       size="x-small"
                       variant="text"
                       class="project-action-btn"
-                      :title="tm('conversation.edit')"
-                      @click="
-                        $emit(
-                          'editSessionTitle',
-                          row.session.session_id,
-                          row.session.display_name || '',
-                        )
-                      "
+                      :title="tm(row.session.pinned ? 'actions.unpin' : 'actions.pin')"
+                      @click="$emit('pinSession', row.session, project.project_id)"
                     >
-                      <Pencil :size="15" />
+                      <PinOff v-if="row.session.pinned" :size="15" />
+                      <Pin v-else :size="15" />
                     </v-btn>
                     <v-btn
                       icon
@@ -351,6 +346,7 @@ const emit = defineEmits<{
   saveGroup: [projectId: string, groupId: string | null, name: string];
   deleteGroup: [projectId: string, groupId: string];
   pinProject: [project: Project];
+  pinSession: [session: ProjectSession, projectId: string];
   sessionMenu: [event: MouseEvent, session: ProjectSession, projectId: string];
   moveSession: [sessionId: string, projectId: string];
 }>();
