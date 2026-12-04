@@ -14,6 +14,9 @@ from astrbot.core.astr_agent_runtime.context import AstrAgentContext
 
 UPDATE_PLAN_TOOL_NAME = "update_plan"
 PLAN_STATUSES = ("pending", "in_progress", "completed")
+# A plan is a short checklist; longer input is sent back so the model can trim it.
+MAX_PLAN_STEPS = 20
+MAX_STEP_CHARS = 200
 
 
 @dataclass
@@ -76,6 +79,8 @@ class UpdatePlanTool(FunctionTool[AstrAgentContext]):
         items = kwargs.get("items")
         if not isinstance(items, list) or not items:
             return "error: items must be a non-empty list of {content, status}."
+        if len(items) > MAX_PLAN_STEPS:
+            return f"error: a plan can have at most {MAX_PLAN_STEPS} steps."
         for item in items:
             if (
                 not isinstance(item, dict)
@@ -86,6 +91,8 @@ class UpdatePlanTool(FunctionTool[AstrAgentContext]):
                     "error: every item needs a non-empty content and a status of "
                     "pending, in_progress or completed."
                 )
+            if len(str(item["content"])) > MAX_STEP_CHARS:
+                return f"error: keep each step under {MAX_STEP_CHARS} characters."
         if sum(item["status"] == "in_progress" for item in items) > 1:
             return "error: only one step can be in_progress at a time."
         done = sum(item["status"] == "completed" for item in items)

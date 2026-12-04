@@ -32,7 +32,7 @@
       </div>
     </div>
   </div>
-  <PlanCard v-if="planItems" :items="planItems" :is-streaming="isStreaming" />
+  <PlanCard v-if="plan" :plan="plan" :is-streaming="isStreaming" />
   <slot :blocks="finalBlocks" :offset="processBlocks.length" />
 </template>
 
@@ -41,7 +41,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ChevronRight } from "@lucide/vue";
 import ThinkingIndicator from "@/components/chat/ThinkingIndicator.vue";
 import PlanCard from "@/components/chat/message_list_comps/PlanCard.vue";
-import { planItemsOf } from "@/components/chat/message_list_comps/taskPlan";
+import { planOf } from "@/components/chat/message_list_comps/taskPlan";
 import type { MessageDisplayBlock } from "@/composables/useMessages";
 import { useModuleI18n } from "@/i18n/composables";
 import "@/components/chat/message_list_comps/processCollapse.css";
@@ -90,15 +90,15 @@ const processBlocks = computed(() => workBlocks.value.process);
 const finalBlocks = computed(() => workBlocks.value.response);
 // The plan is the latest update_plan call in this reply; it stays outside
 // the folded process so it is visible after the reply ends.
-const planItems = computed(() => {
-  let plan = null;
+const plan = computed(() => {
+  let latest = null;
   for (const block of props.blocks) {
     for (const part of block.parts) {
       if (part.type !== "tool_call") continue;
-      for (const tool of part.tool_calls || []) plan = planItemsOf(tool) || plan;
+      for (const tool of part.tool_calls || []) latest = planOf(tool) || latest;
     }
   }
-  return plan;
+  return latest;
 });
 
 watch(

@@ -68,9 +68,8 @@
           <ListChecks :size="16" aria-hidden="true" />
           <span>{{
             tm("plan.updated", {
-              done: entry.plan.filter((item) => item.status === "completed")
-                .length,
-              total: entry.plan.length,
+              done: entry.plan.done,
+              total: entry.plan.items.length,
             })
           }}</span>
         </div>
@@ -118,8 +117,8 @@ import ToolCallCard from "@/components/chat/message_list_comps/ToolCallCard.vue"
 import ToolCallItem from "@/components/chat/message_list_comps/ToolCallItem.vue";
 import type { MessagePart } from "@/composables/useMessages";
 import {
-  planItemsOf,
-  type PlanItem,
+  planOf,
+  type Plan,
 } from "@/components/chat/message_list_comps/taskPlan";
 import { useModuleI18n } from "@/i18n/composables";
 
@@ -147,7 +146,7 @@ type TimelineEntry =
       kind: "tool_call";
       tool: NormalizedToolCall;
       // Plan updates show as one line instead of a tool card.
-      plan: PlanItem[] | null;
+      plan: Plan | null;
     };
 
 const renderParts = computed<MessagePart[]>(() => {
@@ -184,7 +183,7 @@ const timelineEntries = computed<TimelineEntry[]>(() => {
         )}`,
         kind: "tool_call",
         tool: normalizedTool,
-        plan: planItemsOf(tool),
+        plan: planOf(tool),
       });
     });
   });
