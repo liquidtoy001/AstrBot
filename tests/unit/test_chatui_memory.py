@@ -17,7 +17,7 @@ def umo(session_id: str) -> str:
 
 @pytest_asyncio.fixture
 async def db(tmp_path, monkeypatch):
-    """Yield a database with three ChatUI conversations of user ``alice``.
+    """Yield a database with four ChatUI conversations of user ``alice``.
 
     Args:
         tmp_path: Temporary directory holding the database and memory files.
@@ -71,6 +71,33 @@ async def write_memory(db, origin: str, content: str) -> str:
     return await chatui_memory.MemoryWriteTool().call(wrapper, content=content)
 
 
+def chat_service(db) -> ChatService:
+    """Build a ChatService whose history and config managers do nothing.
+
+    Args:
+        db: Database holding the conversations and projects.
+
+    Returns:
+        The service.
+    """
+
+    async def nothing(*args, **kwargs):
+        return []
+
+    return ChatService(
+        db,
+        SimpleNamespace(
+            conversation_manager=SimpleNamespace(
+                delete_conversations_by_user_id=nothing
+            ),
+            platform_message_history_manager=SimpleNamespace(
+                get=nothing, delete=nothing
+            ),
+            umop_config_router=SimpleNamespace(delete_route=nothing),
+        ),
+    )
+
+
 def memory_text(req: ProviderRequest) -> str:
     return "\n".join(part.text for part in req.extra_user_content_parts)
 
@@ -90,7 +117,10 @@ async def test_project_instructions_and_shared_memory(db):
     assert "Answer in British English." in req.system_prompt
     # The memory is a temporary part of this turn, never saved to history.
     assert "(empty)" in memory_text(req)
-    assert all(part._no_save for part in req.extra_user_content_parts)
+    assert all(
+        part.model_dump_for_context().get("_no_save")
+        for part in req.extra_user_content_parts
+    )
     assert chatui_memory.MEMORY_TOOL_NAME in req.func_tool.names()
 
     assert await write_memory(db, umo("p1"), "Deploys go out on Fridays.") == (
@@ -121,8 +151,7 @@ async def test_conversation_memory_stays_with_its_conversation(db):
     assert "Miso" in memory_text(await build(db, umo("solo")))
     assert "Miso" not in memory_text(await build(db, umo("other")))
 
-    service = object.__new__(ChatService)
-    service.db = db
+    service = chat_service(db)
     detail_path = chatui_memory.memory_dir(session_id="solo") / "memory.md"
     assert chatui_memory.read_file(detail_path) == "The user's cat is called Miso."
     # The user can edit or clear it.
@@ -164,3 +193,31 @@ async def test_other_platforms_get_exactly_the_same_request(db, origin):
     )
     assert req.__dict__ == before
     assert (await write_memory(db, origin, "x")).startswith("error:")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("session_id", [".", ".."])
+async def test_deleting_conversations_removes_only_their_memory(
+    db, monkeypatch, session_id
+):
+    from astrbot.core.message.interactive_ui import view_store
+
+    monkeypatch.setattr(view_store, "delete_session", lambda *args: None)
+    service = chat_service(db)
+    project = await ChatUIProjectService(db).create_project(
+        "alice", {"title": "Docs", "agent_md": "Project rules."}
+    )
+    await write_memory(db, umo("solo"), "Solo memory.")
+    # The open API accepts any session ID, including "." and "..".
+    await db.create_platform_session(creator="alice", session_id=session_id)
+    await write_memory(db, umo(session_id), "Dot memory.")
+
+    await service.delete_webchat_session("alice", session_id)
+    # A thread keeps its own memory, removed with the thread.
+    await write_memory(db, umo("thread-1"), "Thread memory.")
+    await service.delete_threads_by_ids(["thread-1"], "alice")
+    assert not chatui_memory.memory_dir(session_id="thread-1").exists()
+
+    project_dir = chatui_memory.memory_dir(project_id=project["project_id"])
+    assert chatui_memory.read_file(project_dir / "agent.md") == "Project rules."
+    assert "Solo memory." in memory_text(await build(db, umo("solo")))

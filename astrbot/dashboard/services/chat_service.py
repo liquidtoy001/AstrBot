@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import sqlite3
 import uuid
 from collections.abc import AsyncIterator
@@ -907,6 +908,10 @@ class ChatService:
 
         for thread_id in thread_ids:
             await asyncio.to_thread(view_store.delete_session, "webchat", thread_id)
+            # A thread is a ChatUI conversation of its own, with its own memory.
+            shutil.rmtree(
+                chatui_memory.memory_dir(session_id=thread_id), ignore_errors=True
+            )
             unified_msg_origin = build_thread_unified_msg_origin(creator, thread_id)
             active_event_registry.request_agent_stop_all(unified_msg_origin)
             tasks = []
@@ -1589,7 +1594,9 @@ class ChatService:
             webchat_queue_mgr.remove_queues(session_id)
 
         await self.db.delete_platform_session(session_id)
-        chatui_memory.delete_dir(session_id=session_id)
+        shutil.rmtree(
+            chatui_memory.memory_dir(session_id=session_id), ignore_errors=True
+        )
         await asyncio.to_thread(
             view_store.delete_session, session.platform_id, session_id
         )

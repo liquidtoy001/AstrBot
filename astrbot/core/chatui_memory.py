@@ -9,8 +9,8 @@ WebChat sessions are affected; other platforms never reach these files.
 
 from __future__ import annotations
 
+import hashlib
 import re
-import shutil
 from pathlib import Path
 
 from pydantic import Field
@@ -40,11 +40,23 @@ def memory_dir(*, project_id: str | None = None, session_id: str = "") -> Path:
         session_id: ChatUI session ID, used when ``project_id`` is empty.
 
     Returns:
-        ``data/chatui_memory/projects/<id>`` or ``data/chatui_memory/sessions/<id>``.
+        ``data/chatui_memory/projects/project_<id>`` or
+        ``data/chatui_memory/sessions/session_<id>``. IDs keep only letters,
+        digits, ``_`` and ``-``; an ID that loses characters gets a hash suffix,
+        so IDs such as ``..`` or ``a/b`` can neither leave the folder nor share
+        another ID's files.
     """
-    kind, raw_id = ("projects", project_id) if project_id else ("sessions", session_id)
-    safe_id = re.sub(r"[^A-Za-z0-9._-]+", "_", str(raw_id).strip()) or "unknown"
-    return Path(get_astrbot_data_path()) / "chatui_memory" / kind / safe_id
+    kind, raw_id = ("project", project_id) if project_id else ("session", session_id)
+    raw_id = str(raw_id).strip()
+    safe_id = re.sub(r"[^A-Za-z0-9_-]+", "_", raw_id)
+    if safe_id != raw_id:
+        safe_id += "_" + hashlib.sha256(raw_id.encode()).hexdigest()[:12]
+    return (
+        Path(get_astrbot_data_path())
+        / "chatui_memory"
+        / f"{kind}s"
+        / f"{kind}_{safe_id}"
+    )
 
 
 def read_file(path: Path) -> str:
@@ -80,18 +92,6 @@ def write_file(path: Path, text: str) -> None:
     temp.replace(path)
 
 
-def delete_dir(*, project_id: str | None = None, session_id: str = "") -> None:
-    """Delete the files of a deleted project or conversation.
-
-    Args:
-        project_id: Deleted ChatUI project ID.
-        session_id: Deleted ChatUI session ID, used when ``project_id`` is empty.
-    """
-    shutil.rmtree(
-        memory_dir(project_id=project_id, session_id=session_id), ignore_errors=True
-    )
-
-
 async def resolve_memory_files(
     umo: str, db: BaseDatabase
 ) -> tuple[Path | None, Path] | None:
@@ -122,8 +122,8 @@ async def apply_chatui_memory(
     """Add a ChatUI conversation's instructions, memory and memory tool.
 
     ``agent.md`` joins the system prompt, which rarely changes. ``memory.md``
-    is attached to this turn's user message as a temporary part, so updating
-    it neither rewrites the history nor invalidates the cached prompt prefix.
+    is attached to this turn's user message as a temporary part: it is never
+    saved to the history, and updating it leaves the system prompt cacheable.
 
     Args:
         event: Event identifying the conversation.

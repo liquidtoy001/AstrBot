@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 from astrbot.core import chatui_memory
@@ -49,7 +50,20 @@ class ChatUIProjectService:
 
         if not title:
             raise ChatUIProjectServiceError("Missing key: title")
-        files = self._project_file_updates(payload)
+        # agent.md and memory.md; a missing key keeps the file unchanged.
+        files = {}
+        for key, name, limit in (
+            ("agent_md", "agent.md", chatui_memory.AGENT_MD_MAX_CHARS),
+            ("memory_md", "memory.md", chatui_memory.MEMORY_MD_MAX_CHARS),
+        ):
+            value = payload.get(key)
+            if value is None:
+                continue
+            if not isinstance(value, str) or len(value.strip()) > limit:
+                raise ChatUIProjectServiceError(
+                    f"{name} must be text of at most {limit} characters"
+                )
+            files[name] = value
 
         project = await self.db.create_chatui_project(
             creator=username,
@@ -73,7 +87,13 @@ class ChatUIProjectService:
             raise ChatUIProjectServiceError("Missing key: project_id")
 
         project = await self._get_owned_project(username, project_id)
-        return self._serialize_project(project)
+        # Only a single project carries its files; the list stays light.
+        folder = chatui_memory.memory_dir(project_id=project_id)
+        return {
+            **self._serialize_project(project),
+            "agent_md": chatui_memory.read_file(folder / "agent.md"),
+            "memory_md": chatui_memory.read_file(folder / "memory.md"),
+        }
 
     async def get_project_from_query(
         self,
@@ -112,7 +132,20 @@ class ChatUIProjectService:
                 fallback_type=project.workspace_type,
                 fallback_path=project.workspace_path,
             )
-        files = self._project_file_updates(payload)
+        # agent.md and memory.md; a missing key keeps the file unchanged.
+        files = {}
+        for key, name, limit in (
+            ("agent_md", "agent.md", chatui_memory.AGENT_MD_MAX_CHARS),
+            ("memory_md", "memory.md", chatui_memory.MEMORY_MD_MAX_CHARS),
+        ):
+            value = payload.get(key)
+            if value is None:
+                continue
+            if not isinstance(value, str) or len(value.strip()) > limit:
+                raise ChatUIProjectServiceError(
+                    f"{name} must be text of at most {limit} characters"
+                )
+            files[name] = value
         await self.db.update_chatui_project(
             project_id=project_id,
             title=payload.get("title"),
@@ -131,7 +164,9 @@ class ChatUIProjectService:
 
         await self._get_owned_project(username, project_id)
         await self.db.delete_chatui_project(project_id)
-        chatui_memory.delete_dir(project_id=project_id)
+        shutil.rmtree(
+            chatui_memory.memory_dir(project_id=project_id), ignore_errors=True
+        )
 
     async def delete_project_from_query(
         self,
@@ -445,35 +480,6 @@ class ChatUIProjectService:
         return session
 
     @staticmethod
-    def _project_file_updates(payload: dict) -> dict[str, str]:
-        """Validate the project's agent.md and memory.md sent in a request.
-
-        Args:
-            payload: Request body; a missing key keeps the file unchanged.
-
-        Returns:
-            File names mapped to their new content.
-
-        Raises:
-            ChatUIProjectServiceError: If a value is not text or is too long.
-        """
-        files = {}
-        for key, name, limit in (
-            ("agent_md", "agent.md", chatui_memory.AGENT_MD_MAX_CHARS),
-            ("memory_md", "memory.md", chatui_memory.MEMORY_MD_MAX_CHARS),
-        ):
-            if payload.get(key) is None:
-                continue
-            if not isinstance(payload[key], str):
-                raise ChatUIProjectServiceError(f"{key} must be a string")
-            if len(payload[key].strip()) > limit:
-                raise ChatUIProjectServiceError(
-                    f"{name} is longer than {limit} characters"
-                )
-            files[name] = payload[key]
-        return files
-
-    @staticmethod
     def _serialize_project(project) -> dict:
         workspace_type = normalize_project_workspace_type(
             getattr(project, "workspace_type", WORKSPACE_TYPE_SESSION)
@@ -501,12 +507,6 @@ class ChatUIProjectService:
             "workspace_type": workspace_type,
             "workspace_path": workspace_path,
             "resolved_workspace_path": resolved_workspace_path,
-            "agent_md": chatui_memory.read_file(
-                chatui_memory.memory_dir(project_id=project.project_id) / "agent.md"
-            ),
-            "memory_md": chatui_memory.read_file(
-                chatui_memory.memory_dir(project_id=project.project_id) / "memory.md"
-            ),
             "created_at": to_utc_isoformat(project.created_at),
             "updated_at": to_utc_isoformat(project.updated_at),
         }
