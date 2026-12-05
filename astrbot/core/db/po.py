@@ -646,7 +646,12 @@ class ChatUIProject(TimestampMixin, SQLModel, table=True):
     workspace_path: str | None = Field(default=None, max_length=1024)
     """Custom workspace path"""
     shared_memory: bool = Field(default=False, nullable=False)
-    """Whether conversations in the project share the project's MEMORY.md"""
+    """Unused. Left over from the removed project shared memory (MEMORY.md).
+
+    Kept so that existing databases keep working without a migration: in a
+    database whose table was created with this model the column is NOT NULL
+    without a default, so new rows must still give it a value.
+    """
     pinned: bool = Field(default=False, nullable=False)
     """Whether the ChatUI lists this project before the others"""
 

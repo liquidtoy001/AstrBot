@@ -229,10 +229,6 @@
     "description": "Description (Optional)",
     "moreSettings": "More settings",
     "delete": "Delete project",
-    "sharedMemory": {
-      "label": "Share memory between conversations",
-      "hint": "When on, every conversation in the project reads MEMORY.md in the project folder, and the Agent can write things worth remembering into it. You can also edit the file yourself."
-    },
     "agentMd": "Project instructions (agent.md)",
     "agentMdHint": "Standing instructions for the Agent in every conversation of this project, such as style, terms or things to watch for.",
     "memoryMd": "Project memory (memory.md)",

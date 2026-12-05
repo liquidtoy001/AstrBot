@@ -143,12 +143,6 @@ class ChatProjectRequest(OpenModel):
         default=None,
         description="Dashboard-only custom workspace path.",
     )
-    shared_memory: bool | None = Field(
-        default=None,
-        description=(
-            "Whether conversations in the project share the project's MEMORY.md file."
-        ),
-    )
     pinned: bool | None = Field(
         default=None,
         description="Whether the ChatUI lists the project before the others.",

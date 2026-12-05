@@ -80,21 +80,6 @@
                     </div>
                 </div>
 
-                <div class="project-field">
-                    <v-switch
-                        v-model="form.shared_memory"
-                        :label="tm('project.sharedMemory.label')"
-                        color="primary"
-                        density="compact"
-                        hide-details
-                        inset
-                    />
-                    <p class="field-hint">{{ tm('project.sharedMemory.hint') }}</p>
-                    <p v-if="form.shared_memory && props.project?.memory_path" class="field-hint memory-path">
-                        {{ props.project.memory_path }}
-                    </p>
-                </div>
-
                 <div class="more-settings">
                     <button
                         type="button"
@@ -187,9 +172,6 @@ export interface Project {
     workspace_type?: WorkspaceType;
     workspace_path?: string | null;
     resolved_workspace_path?: string | null;
-    shared_memory?: boolean;
-    // Location of the shared MEMORY.md, set while shared memory is on.
-    memory_path?: string | null;
     // Project instructions written by the user.
     agent_md?: string;
     // Memory the model keeps for all conversations in the project.
@@ -203,7 +185,6 @@ export interface ProjectFormData {
     description: string;
     workspace_type: WorkspaceType;
     workspace_path: string;
-    shared_memory: boolean;
     agent_md: string;
     memory_md: string;
 }
@@ -243,7 +224,6 @@ const form = ref<ProjectFormData>({
     description: '',
     workspace_type: 'project',
     workspace_path: '',
-    shared_memory: false,
     agent_md: '',
     memory_md: ''
 });
@@ -281,7 +261,6 @@ watch(() => props.modelValue, async (newVal) => {
                 description: props.project.description || '',
                 workspace_type: props.project.workspace_type || 'session',
                 workspace_path: props.project.workspace_path || '',
-                shared_memory: props.project.shared_memory === true,
                 agent_md: props.project.agent_md || '',
                 memory_md: props.project.memory_md || ''
             };
@@ -292,7 +271,6 @@ watch(() => props.modelValue, async (newVal) => {
                 description: '',
                 workspace_type: 'project',
                 workspace_path: '',
-                shared_memory: false,
                 agent_md: '',
                 memory_md: ''
             };
@@ -419,18 +397,6 @@ function handleSave() {
     margin-bottom: 6px;
     color: var(--project-muted);
     font-size: 0.78rem;
-}
-
-.field-hint {
-    margin: 2px 0 0;
-    color: var(--project-muted);
-    font-size: 0.76rem;
-    line-height: 1.45;
-}
-
-.memory-path {
-    font-family: monospace;
-    word-break: break-all;
 }
 
 .project-select-trigger {

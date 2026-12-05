@@ -2403,7 +2403,6 @@ async function saveProject(formData: ProjectFormData, projectId?: string) {
         formData.description,
         formData.workspace_type,
         formData.workspace_path,
-        formData.shared_memory,
         // Sent only when edited, so saving other fields keeps what the
         // model wrote in the meantime.
         formData.agent_md !== (editingProject.value?.agent_md || "")
@@ -2421,7 +2420,6 @@ async function saveProject(formData: ProjectFormData, projectId?: string) {
         formData.description,
         formData.workspace_type,
         formData.workspace_path,
-        formData.shared_memory,
         formData.agent_md || undefined,
         formData.memory_md || undefined,
       );

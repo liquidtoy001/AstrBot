@@ -155,10 +155,6 @@ export type ChatProjectRequest = {
      */
     workspace_path?: string;
     /**
-     * Whether conversations in the project share the project's MEMORY.md file.
-     */
-    shared_memory?: boolean;
-    /**
      * Whether the ChatUI lists the project before the others.
      */
     pinned?: boolean;

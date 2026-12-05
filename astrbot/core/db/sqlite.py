@@ -279,6 +279,8 @@ class SQLiteDatabase(BaseDatabase):
             await conn.execute(
                 text("ALTER TABLE chatui_projects ADD COLUMN workspace_path VARCHAR")
             )
+        # Unused since the project shared memory was removed; still added so
+        # the column matches ChatUIProject on databases that predate it.
         if "shared_memory" not in columns:
             await conn.execute(
                 text(
@@ -2746,7 +2748,6 @@ class SQLiteDatabase(BaseDatabase):
         description: str | None = None,
         workspace_type: str = "session",
         workspace_path: str | None = None,
-        shared_memory: bool = False,
     ) -> ChatUIProject:
         """Create a new ChatUI project."""
         async with self.get_db() as session:
@@ -2759,7 +2760,6 @@ class SQLiteDatabase(BaseDatabase):
                     description=description,
                     workspace_type=workspace_type,
                     workspace_path=workspace_path,
-                    shared_memory=shared_memory,
                 )
                 session.add(project)
                 await session.flush()
@@ -2804,7 +2804,6 @@ class SQLiteDatabase(BaseDatabase):
         description: str | None = None,
         workspace_type: str | None = None,
         workspace_path: str | None = None,
-        shared_memory: bool | None = None,
         pinned: bool | None = None,
     ) -> None:
         """Update a ChatUI project.
@@ -2816,7 +2815,6 @@ class SQLiteDatabase(BaseDatabase):
             description: New description, or None to keep the current one.
             workspace_type: New workspace mode; also replaces the workspace path.
             workspace_path: Custom workspace path stored with ``workspace_type``.
-            shared_memory: Whether conversations share the project's memory file.
             pinned: Whether the project is pinned. Pinning alone leaves the
                 timestamp and therefore the list order unchanged.
         """
@@ -2833,7 +2831,6 @@ class SQLiteDatabase(BaseDatabase):
                             emoji,
                             description,
                             workspace_type,
-                            shared_memory,
                         )
                     ):
                         # Assigning the column to itself also stops the
@@ -2848,8 +2845,6 @@ class SQLiteDatabase(BaseDatabase):
                 if workspace_type is not None:
                     values["workspace_type"] = workspace_type
                     values["workspace_path"] = workspace_path
-                if shared_memory is not None:
-                    values["shared_memory"] = shared_memory
 
                 await session.execute(
                     update(ChatUIProject)

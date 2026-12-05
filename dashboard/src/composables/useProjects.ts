@@ -38,7 +38,6 @@ export function useProjects() {
         description?: string,
         workspaceType: WorkspaceType = 'project',
         workspacePath?: string,
-        sharedMemory?: boolean,
         agentMd?: string,
         memoryMd?: string
     ) {
@@ -49,7 +48,6 @@ export function useProjects() {
                 description,
                 workspace_type: workspaceType,
                 workspace_path: workspacePath,
-                shared_memory: sharedMemory,
                 agent_md: agentMd,
                 memory_md: memoryMd
             });
@@ -71,7 +69,6 @@ export function useProjects() {
         description?: string,
         workspaceType?: WorkspaceType,
         workspacePath?: string,
-        sharedMemory?: boolean,
         agentMd?: string,
         memoryMd?: string
     ) {
@@ -82,7 +79,6 @@ export function useProjects() {
                 description,
                 workspace_type: workspaceType,
                 workspace_path: workspacePath,
-                shared_memory: sharedMemory,
                 agent_md: agentMd,
                 memory_md: memoryMd
             });

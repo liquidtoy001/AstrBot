@@ -29,15 +29,17 @@ function mountDialog(props) {
   return { ...mounted, emitted };
 }
 
-test("the project dialog loads and saves the shared memory switch", async () => {
+test("the project dialog loads and saves project instructions and memory", async () => {
   const props = reactive({
     modelValue: false,
     project: {
       project_id: "p1",
       title: "Docs",
       workspace_type: "project",
-      shared_memory: true,
+      agent_md: "Answer in British English.",
+      memory_md: "Deploys go out on Fridays.",
     },
+    memoryEnabled: true,
     errorMessage: "",
     saving: false,
   });
@@ -45,31 +47,28 @@ test("the project dialog loads and saves the shared memory switch", async () => 
   try {
     props.modelValue = true;
     await nextTick();
-    assert.equal(dialog.state.form.shared_memory, true);
+    assert.equal(dialog.state.form.agent_md, "Answer in British English.");
+    assert.equal(dialog.state.form.memory_md, "Deploys go out on Fridays.");
 
-    dialog.state.form.shared_memory = false;
+    dialog.state.form.memory_md = "";
     dialog.state.handleSave();
     assert.equal(dialog.emitted.at(-1)[0], "save");
-    assert.equal(dialog.emitted.at(-1)[1].shared_memory, false);
+    assert.equal(dialog.emitted.at(-1)[1].memory_md, "");
     assert.equal(dialog.emitted.at(-1)[2], "p1");
 
-    // A new project starts with shared memory off.
+    // A new project starts empty; the removed shared memory switch is gone.
     props.modelValue = false;
     props.project = null;
     await nextTick();
     props.modelValue = true;
     await nextTick();
-    assert.equal(dialog.state.form.shared_memory, false);
     dialog.state.form.title = "New";
-    dialog.state.form.shared_memory = true;
     dialog.state.handleSave();
     assert.deepEqual(plain(dialog.emitted.at(-1)[1]), {
       title: "New",
       description: "",
       workspace_type: "project",
       workspace_path: "",
-      shared_memory: true,
-      // agent.md and memory.md from feat/chatui-agent-memory-md-v3.
       agent_md: "",
       memory_md: "",
     });
@@ -78,7 +77,7 @@ test("the project dialog loads and saves the shared memory switch", async () => 
   }
 });
 
-test("saving a project sends the shared memory switch to the server", async () => {
+test("saving a project sends instructions and memory to the server", async () => {
   const calls = [];
   const { useProjects } = loadSource(
     new URL("../src/composables/useProjects.ts", import.meta.url),
@@ -99,8 +98,12 @@ test("saving a project sends the shared memory switch to the server", async () =
     },
   );
   const projects = useProjects();
-  await projects.createProject("New", "📁", "", "project", "", true);
-  await projects.updateProject("p1", "New", "📁", "", "project", "", false);
-  assert.equal(calls[0][1].shared_memory, true);
-  assert.equal(calls[1][2].shared_memory, false);
+  await projects.createProject("New", "📁", "", "project", "", "Rules", "Notes");
+  await projects.updateProject("p1", "New", "📁", "", "project", "", undefined, "");
+  assert.equal(calls[0][1].agent_md, "Rules");
+  assert.equal(calls[0][1].memory_md, "Notes");
+  assert.equal(calls[1][2].agent_md, undefined);
+  assert.equal(calls[1][2].memory_md, "");
+  assert.ok(!("shared_memory" in calls[0][1]));
+  assert.ok(!("shared_memory" in calls[1][2]));
 });

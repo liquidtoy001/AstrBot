@@ -229,10 +229,6 @@
     "description": "项目描述（可选）",
     "moreSettings": "更多设置",
     "delete": "删除项目",
-    "sharedMemory": {
-      "label": "项目内对话共享记忆",
-      "hint": "打开后，项目里的每个对话都会读取项目目录里的 MEMORY.md，Agent 可以把需要长期记住的内容写进去。你也可以直接编辑这个文件。"
-    },
     "agentMd": "项目说明（agent.md）",
     "agentMdHint": "写给 Agent 的固定说明，项目里的每个对话都会读到，例如回答风格、术语、注意事项。",
     "memoryMd": "项目记忆（memory.md）",
