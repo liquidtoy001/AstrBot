@@ -485,6 +485,7 @@ test("renaming an unloaded session refreshes page boundaries so traversal loses 
     sessionDetails: reactive({ 90: structuredClone(rows[89]) }),
     projectSessions: ref([]),
     projectSessionsById: ref({}),
+    sessionMemoryLoaded: ref(""),
   });
   await state.getSessions();
   await state.getSessions(true);

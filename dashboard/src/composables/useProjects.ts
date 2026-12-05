@@ -38,7 +38,9 @@ export function useProjects() {
         description?: string,
         workspaceType: WorkspaceType = 'project',
         workspacePath?: string,
-        sharedMemory?: boolean
+        sharedMemory?: boolean,
+        agentMd?: string,
+        memoryMd?: string
     ) {
         try {
             const res = await chatApi.createProject({
@@ -47,7 +49,9 @@ export function useProjects() {
                 description,
                 workspace_type: workspaceType,
                 workspace_path: workspacePath,
-                shared_memory: sharedMemory
+                shared_memory: sharedMemory,
+                agent_md: agentMd,
+                memory_md: memoryMd
             });
             if (res.data.status === 'ok') {
                 await getProjects();
@@ -67,7 +71,9 @@ export function useProjects() {
         description?: string,
         workspaceType?: WorkspaceType,
         workspacePath?: string,
-        sharedMemory?: boolean
+        sharedMemory?: boolean,
+        agentMd?: string,
+        memoryMd?: string
     ) {
         try {
             const res = await chatApi.updateProject(projectId, {
@@ -76,7 +82,9 @@ export function useProjects() {
                 description,
                 workspace_type: workspaceType,
                 workspace_path: workspacePath,
-                shared_memory: sharedMemory
+                shared_memory: sharedMemory,
+                agent_md: agentMd,
+                memory_md: memoryMd
             });
             if (res.data.status === 'ok') {
                 await getProjects();

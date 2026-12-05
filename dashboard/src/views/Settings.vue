@@ -815,12 +815,16 @@ const systemConfigGroups = computed(() => {
         ]),
         createGroup('usageData', [
             'disable_metrics'
+        ]),
+        createGroup('chatui', [
+            'chatui_memory_enable'
         ])
     ].filter((group) => Object.keys(group.metadata[group.key].items).length > 0);
 });
 
 const generalSystemConfigGroups = computed(() => systemConfigGroups.value.filter((group) => (
     group.key === 'runtime' || group.key === 'logs' || group.key === 'tempStorage' || group.key === 'usageData'
+    || group.key === 'chatui'
 )));
 const networkSystemConfigGroups = computed(() => systemConfigGroups.value.filter((group) => (
     group.key === 'network'

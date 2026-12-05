@@ -153,6 +153,20 @@ class ChatProjectRequest(OpenModel):
         default=None,
         description="Whether the ChatUI lists the project before the others.",
     )
+    agent_md: str | None = Field(
+        default=None,
+        description=(
+            "Project instructions (agent.md) added to the system prompt of "
+            "every conversation in the project; an empty string clears them."
+        ),
+    )
+    memory_md: str | None = Field(
+        default=None,
+        description=(
+            "Memory (memory.md) shared by the conversations in the project; "
+            "an empty string clears it."
+        ),
+    )
 
 
 class ChatProjectSessionRequest(OpenModel):
@@ -176,6 +190,13 @@ class ChatSessionPatchRequest(OpenModel):
     pinned: bool | None = Field(
         default=None,
         description="Whether the ChatUI lists the conversation before the others.",
+    )
+    memory_md: str | None = Field(
+        default=None,
+        description=(
+            "Memory (memory.md) of this ChatUI conversation; an empty string "
+            "clears it. Used only while the conversation is in no project."
+        ),
     )
 
 

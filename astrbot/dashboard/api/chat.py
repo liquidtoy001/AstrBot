@@ -500,6 +500,7 @@ async def update_chat_session(
             payload.display_name,
             payload.pinned,
             payload.workspace_path,
+            payload.memory_md,
         )
     )
 

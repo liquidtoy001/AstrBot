@@ -162,6 +162,14 @@ export type ChatProjectRequest = {
      * Whether the ChatUI lists the project before the others.
      */
     pinned?: boolean;
+    /**
+     * Project instructions (agent.md) added to the system prompt of every conversation in the project; an empty string clears them.
+     */
+    agent_md?: string;
+    /**
+     * Memory (memory.md) shared by the conversations in the project; an empty string clears it.
+     */
+    memory_md?: string;
 };
 
 /**
@@ -242,6 +250,10 @@ export type ChatSessionPatchRequest = {
      * Whether the ChatUI lists the conversation before the others.
      */
     pinned?: boolean;
+    /**
+     * Memory (memory.md) of this ChatUI conversation; an empty string clears it. Used only while the conversation is in no project.
+     */
+    memory_md?: string;
 };
 
 export type ChatSessionPersonaRequest = {

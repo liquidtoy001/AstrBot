@@ -128,6 +128,10 @@
     "llmService": "LLM Service",
     "speechToText": "Speech to Text",
     "editDisplayName": "Edit Session Name",
+    "memoryMd": "Conversation memory (memory.md)",
+    "memoryMdHint": "Lasting notes the Agent keeps for this conversation. You can edit or clear them.",
+    "projectMemoryNote": "This conversation is in a project and uses the project memory, shown when editing the project.",
+    "updateFailed": "Failed to save",
     "renameTitleHint": "Double-click or press Enter to rename",
     "displayName": "Session Name",
     "displayNameUpdated": "Session name updated",
@@ -229,6 +233,10 @@
       "label": "Share memory between conversations",
       "hint": "When on, every conversation in the project reads MEMORY.md in the project folder, and the Agent can write things worth remembering into it. You can also edit the file yourself."
     },
+    "agentMd": "Project instructions (agent.md)",
+    "agentMdHint": "Standing instructions for the Agent in every conversation of this project, such as style, terms or things to watch for.",
+    "memoryMd": "Project memory (memory.md)",
+    "memoryMdHint": "Lasting notes the Agent keeps for all conversations in this project. You can edit or clear them.",
     "workspace": {
       "type": "Workspace",
       "session": "Per-session workspace",

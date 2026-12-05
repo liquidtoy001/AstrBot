@@ -1396,6 +1396,10 @@
         "description": "Disable User Experience Improvement Program",
         "hint": "When enabled, AstrBot will no longer upload the anonymous usage data required by the user experience improvement program."
       },
+      "chatui_memory_enable": {
+        "description": "Enable ChatUI Project Instructions and Memory",
+        "hint": "When enabled, ChatUI projects can have project instructions (agent.md), and the Agent can keep a memory (memory.md) for a conversation or project with a tool. A non-empty memory is sent with every message and billed as normal input. Only ChatUI is affected."
+      },
       "dashboard": {
         "trust_proxy_headers": {
           "description": "Trust Proxy Headers for Client IP",

@@ -63,6 +63,9 @@
       },
       "usageData": {
         "title": "用户改进计划"
+      },
+      "chatui": {
+        "title": "ChatUI"
       }
     },
     "timePreview": {

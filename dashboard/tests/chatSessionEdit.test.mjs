@@ -51,7 +51,7 @@ test("the edit dialog starts from the conversation and saves trimmed fields", as
     ]);
     props.modelValue = true;
     await nextTick();
-    assert.deepEqual(plain(dialog.state.form), props.session);
+    assert.deepEqual(plain(dialog.state.form), { ...props.session, memory_md: "" });
 
     dialog.state.form.display_name = "  Renamed ";
     dialog.state.form.project_id = "";
@@ -60,6 +60,36 @@ test("the edit dialog starts from the conversation and saves trimmed fields", as
     dialog.state.save();
     assert.deepEqual(plain(dialog.emitted), [
       ["save", { display_name: "Renamed", project_id: "", workspace_path: "" }],
+    ]);
+  } finally {
+    dialog.stop();
+  }
+});
+
+test("with memory on, the dialog takes the memory when it arrives and saves it outside projects", async () => {
+  const props = reactive({
+    modelValue: false,
+    session: { display_name: "Notes", project_id: "", workspace_path: "" },
+    projects: [{ project_id: "p1", title: "Docs" }],
+    memoryEnabled: true,
+    memory: "",
+    memoryLoading: true,
+  });
+  const dialog = mountDialog(props);
+  try {
+    props.modelValue = true;
+    await nextTick();
+    props.memory = "Likes tea";
+    await nextTick();
+    assert.equal(dialog.state.form.memory_md, "Likes tea");
+    dialog.state.form.memory_md = " Likes green tea ";
+    dialog.state.save();
+    // In a project the conversation uses the project's memory, so none is sent.
+    dialog.state.form.project_id = "p1";
+    dialog.state.save();
+    assert.deepEqual(plain(dialog.emitted), [
+      ["save", { display_name: "Notes", project_id: "", workspace_path: "", memory_md: "Likes green tea" }],
+      ["save", { display_name: "Notes", project_id: "p1", workspace_path: "" }],
     ]);
   } finally {
     dialog.stop();
@@ -181,6 +211,9 @@ function chatContext(overrides = {}) {
     sessionEditOpen: { value: false },
     sessionEditError: { value: "" },
     savingSession: { value: false },
+    memoryEnabled: { value: false },
+    sessionMemoryLoaded: { value: "" },
+    loadingSessionMemory: { value: false },
     addSessionToProject: record("add", true),
     removeSessionFromProject: record("remove", true),
     getSessions: record("getSessions"),
@@ -280,6 +313,49 @@ test("saving the dialog sends the path only when it changed and moves the conver
     ["remove", "s2"],
   ]);
   assert.equal(chat.projectSessionsById.value.p1[0].workspace_path, null);
+});
+
+test("with memory on, the dialog loads a conversation's own memory and saves it only when edited", async () => {
+  const chat = chatContext({
+    memoryEnabled: { value: true },
+    chatApi: {
+      updateSession: async (...args) => (chat.calls.push(["update", ...args]), { data: { status: "ok" } }),
+      getSession: async (id) => {
+        chat.calls.push(["getSession", id]);
+        return { data: { data: { session: { memory_md: "Likes tea" } } } };
+      },
+    },
+  });
+  chat.openSessionEditDialog("s1");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(chat.sessionMemoryLoaded.value, "Likes tea");
+  assert.equal(chat.loadingSessionMemory.value, false);
+
+  // An unchanged memory is not sent with a rename.
+  chat.calls.length = 0;
+  await chat.saveSessionEdit({
+    display_name: "Uno",
+    project_id: "",
+    workspace_path: "",
+    memory_md: "Likes tea",
+  });
+  assert.deepEqual(plain(chat.calls[0]), ["update", "s1", { display_name: "Uno" }]);
+
+  chat.openSessionEditDialog("s1");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  chat.calls.length = 0;
+  await chat.saveSessionEdit({
+    display_name: "Uno",
+    project_id: "",
+    workspace_path: "",
+    memory_md: "Likes green tea",
+  });
+  assert.deepEqual(plain(chat.calls[0]), ["update", "s1", { memory_md: "Likes green tea" }]);
+
+  // A conversation in a project uses the project's memory: nothing to load.
+  chat.calls.length = 0;
+  chat.openSessionEditDialog("s2");
+  assert.deepEqual(plain(chat.calls), []);
 });
 
 test("a rejected workspace path keeps the dialog open with the server message", async () => {

@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import sqlite3
 import time
 import uuid
@@ -14,7 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from astrbot.core import logger, sp
+from astrbot.core import chatui_memory, logger, sp
 from astrbot.core.agent.context.compressor import LLMSummaryCompressor
 from astrbot.core.agent.context.round_utils import split_into_rounds
 from astrbot.core.agent.context.token_counter import EstimateTokenCounter
@@ -963,6 +964,10 @@ class ChatService:
 
         for thread_id in thread_ids:
             await asyncio.to_thread(view_store.delete_session, "webchat", thread_id)
+            # A thread is a ChatUI conversation of its own, with its own memory.
+            shutil.rmtree(
+                chatui_memory.memory_dir(session_id=thread_id), ignore_errors=True
+            )
             unified_msg_origin = build_thread_unified_msg_origin(creator, thread_id)
             active_event_registry.request_agent_stop_all(unified_msg_origin)
             tasks = []
@@ -1937,6 +1942,9 @@ class ChatService:
             )
 
         await self.db.delete_platform_session(session_id)
+        shutil.rmtree(
+            chatui_memory.memory_dir(session_id=session_id), ignore_errors=True
+        )
         await asyncio.to_thread(
             view_store.delete_session, session.platform_id, session_id
         )
@@ -2236,6 +2244,12 @@ class ChatService:
                 "creator": session.creator,
                 "display_name": session.display_name,
                 "workspace_path": session.workspace_path,
+                # The conversation's own memory; a conversation in a project
+                # uses the project's memory instead.
+                "memory_md": chatui_memory.read_file(
+                    chatui_memory.memory_dir(session_id=session.session_id)
+                    / "memory.md"
+                ),
                 "is_group": session.is_group,
                 "created_at": to_utc_isoformat(session.created_at),
                 "updated_at": to_utc_isoformat(session.updated_at),
@@ -2607,8 +2621,9 @@ class ChatService:
         display_name,
         pinned: bool | None = None,
         workspace_path: str | None = None,
+        memory_md: str | None = None,
     ) -> dict:
-        """Update the display name, pin and workspace path of an owned session.
+        """Update the name, pin, workspace path and own memory.md of a session.
 
         Args:
             username: Dashboard username or API key identity.
@@ -2618,19 +2633,29 @@ class ChatService:
             workspace_path: Workspace path of this conversation, written like a
                 project's custom workspace path. An empty string restores the
                 project or default workspace; None keeps the current value.
+            memory_md: New memory of the conversation, an empty string to
+                clear it, or None to keep it.
 
         Returns:
             An empty dict.
 
         Raises:
             ChatServiceError: The session is missing or owned by someone else,
-                or the workspace path is not allowed or not usable.
+                the workspace path is not allowed or not usable, or the memory
+                is too long.
         """
         session = await self.db.get_platform_session_by_id(session_id)
         if not session:
             raise ChatServiceError(f"Session {session_id} not found")
         if session.creator != username:
             raise ChatServiceError("Permission denied")
+        if (
+            memory_md is not None
+            and len(memory_md.strip()) > chatui_memory.MEMORY_MD_MAX_CHARS
+        ):
+            raise ChatServiceError(
+                f"memory.md is longer than {chatui_memory.MEMORY_MD_MAX_CHARS} characters"
+            )
 
         if workspace_path is not None:
             workspace_path = workspace_path.strip()
@@ -2650,6 +2675,11 @@ class ChatService:
             pinned=pinned,
             workspace_path=workspace_path,
         )
+        if memory_md is not None:
+            chatui_memory.write_file(
+                chatui_memory.memory_dir(session_id=session_id) / "memory.md",
+                memory_md,
+            )
         return {}
 
     async def update_session_display_name_from_dashboard_payload(

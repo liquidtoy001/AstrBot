@@ -320,6 +320,7 @@ DEFAULT_CONFIG = {
     "kb_agentic_mode": False,
     "disable_builtin_commands": False,
     "disable_metrics": False,
+    "chatui_memory_enable": False,
 }
 
 
@@ -5202,6 +5203,11 @@ CONFIG_METADATA_3_SYSTEM = {
                         "description": "禁用用户体验改进计划",
                         "type": "bool",
                         "hint": "开启后，AstrBot 将不再上传用户体验改进计划所需的匿名使用数据。",
+                    },
+                    "chatui_memory_enable": {
+                        "description": "启用 ChatUI 项目说明与记忆",
+                        "type": "bool",
+                        "hint": "启用后，ChatUI 项目可以填写项目说明（agent.md），Agent 可以用工具为对话或项目维护记忆（memory.md）。记忆不为空时每轮随消息发送，按普通输入计费。只影响 ChatUI。",
                     },
                 },
             },

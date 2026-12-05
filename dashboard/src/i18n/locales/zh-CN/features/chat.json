@@ -128,6 +128,10 @@
     "llmService": "LLM 服务",
     "speechToText": "语音转文本",
     "editDisplayName": "编辑会话名称",
+    "memoryMd": "对话记忆（memory.md）",
+    "memoryMdHint": "Agent 为这个对话记下的长期信息。可以修改或清空。",
+    "projectMemoryNote": "此对话在项目中，使用项目记忆，可在编辑项目时查看。",
+    "updateFailed": "保存失败",
     "renameTitleHint": "双击或按 Enter 重命名",
     "displayName": "会话名称",
     "displayNameUpdated": "会话名称已更新",
@@ -229,6 +233,10 @@
       "label": "项目内对话共享记忆",
       "hint": "打开后，项目里的每个对话都会读取项目目录里的 MEMORY.md，Agent 可以把需要长期记住的内容写进去。你也可以直接编辑这个文件。"
     },
+    "agentMd": "项目说明（agent.md）",
+    "agentMdHint": "写给 Agent 的固定说明，项目里的每个对话都会读到，例如回答风格、术语、注意事项。",
+    "memoryMd": "项目记忆（memory.md）",
+    "memoryMdHint": "Agent 自己记下的长期信息，项目里的对话共用。可以修改或清空。",
     "workspace": {
       "type": "工作区",
       "session": "按会话分开",

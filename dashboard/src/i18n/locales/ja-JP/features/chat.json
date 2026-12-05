@@ -128,6 +128,10 @@
     "llmService": "LLM サービス",
     "speechToText": "音声認識",
     "editDisplayName": "セッション名を編集",
+    "memoryMd": "会話の記憶（memory.md）",
+    "memoryMdHint": "Agent がこの会話のために記録する長期的なメモです。編集や消去ができます。",
+    "projectMemoryNote": "この会話はプロジェクト内にあるため、プロジェクトの記憶を使います。プロジェクトの編集画面で確認できます。",
+    "updateFailed": "保存に失敗しました",
     "renameTitleHint": "ダブルクリックまたは Enter キーで名前を変更",
     "displayName": "セッション名",
     "displayNameUpdated": "セッション名を更新しました",
@@ -229,6 +233,10 @@
       "label": "プロジェクト内の会話で記憶を共有",
       "hint": "オンにすると、プロジェクト内のすべての会話がプロジェクトフォルダーの MEMORY.md を読み込み、Agent は覚えておくべき内容をそこに書き込めます。このファイルは自分で編集することもできます。"
     },
+    "agentMd": "プロジェクトの指示（agent.md）",
+    "agentMdHint": "このプロジェクトのすべての会話で Agent が読む固定の指示です。回答のスタイル、用語、注意点などを書きます。",
+    "memoryMd": "プロジェクトの記憶（memory.md）",
+    "memoryMdHint": "Agent がプロジェクト内の会話のために記録する長期的なメモです。編集や消去ができます。",
     "workspace": {
       "type": "ワークスペース",
       "session": "セッションごとに分離",

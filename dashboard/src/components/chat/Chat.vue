@@ -712,6 +712,7 @@
       :project="editingProject"
       :error-message="projectDialogError"
       :saving="savingProject"
+      :memory-enabled="memoryEnabled"
       @save="saveProject"
     />
     <SessionEditDialog
@@ -720,6 +721,9 @@
       :projects="projects"
       :saving="savingSession"
       :error-message="sessionEditError"
+      :memory-enabled="memoryEnabled"
+      :memory="sessionMemoryLoaded"
+      :memory-loading="loadingSessionMemory"
       @save="saveSessionEdit"
     />
     <ThreadPanel
@@ -804,7 +808,7 @@ import {
   SquarePen,
   Trash2,
 } from "@lucide/vue";
-import { chatApi, providerApi } from "@/api/v1";
+import { chatApi, providerApi, systemConfigApi } from "@/api/v1";
 import ChatSettingsDialog from "@/components/chat/ChatSettingsDialog.vue";
 import ChatToolbarContext from "@/components/chat/ChatToolbarContext.vue";
 import ProjectDialog, {
@@ -991,6 +995,31 @@ const editingSessionId = ref("");
 const editingSession = ref<SessionEditData | null>(null);
 const sessionEditError = ref("");
 const savingSession = ref(false);
+// Whether the system config enables project instructions and memory; until it
+// is known, and on any error, they stay hidden. Chat stays mounted while other
+// pages are open, so it is read again each time Chat is shown.
+const memoryEnabled = ref(false);
+watch(
+  () => props.active,
+  (active) => {
+    if (!active) return;
+    systemConfigApi
+      .get()
+      .then((response) => {
+        const config = response.data.data?.config as
+          | Record<string, unknown>
+          | undefined;
+        memoryEnabled.value = config?.chatui_memory_enable === true;
+      })
+      .catch((error) =>
+        console.error("Failed to load the system config:", error),
+      );
+  },
+  { immediate: true },
+);
+// The own memory of the conversation being edited, as loaded.
+const sessionMemoryLoaded = ref("");
+const loadingSessionMemory = ref(false);
 const messageEditDraft = ref("");
 const editingMessage = ref<ChatRecord | null>(null);
 const savingMessageEdit = ref(false);
@@ -1914,7 +1943,16 @@ function openCreateProjectDialog() {
   projectDialogOpen.value = true;
 }
 
-function openEditProjectDialog(project: Project) {
+async function openEditProjectDialog(project: Project) {
+  // The model may have updated the memory since the list was loaded.
+  if (memoryEnabled.value) {
+    try {
+      const response = await chatApi.getProject(project.project_id);
+      if (response.data.status === "ok") project = response.data.data;
+    } catch (error) {
+      console.error("Failed to refresh the project:", error);
+    }
+  }
   editingProject.value = project;
   projectDialogError.value = "";
   projectDialogOpen.value = true;
@@ -2024,7 +2062,21 @@ function openSessionEditDialog(sessionId: string) {
     workspace_path: session?.workspace_path || "",
   };
   sessionEditError.value = "";
+  sessionMemoryLoaded.value = "";
   sessionEditOpen.value = true;
+  // A conversation in a project uses the project's memory instead.
+  if (!memoryEnabled.value || editingSession.value.project_id) return;
+  loadingSessionMemory.value = true;
+  chatApi
+    .getSession(sessionId, { page: 1, page_size: 1 })
+    .then((response) => {
+      if (editingSessionId.value !== sessionId) return;
+      sessionMemoryLoaded.value = response.data.data?.session?.memory_md || "";
+    })
+    .catch((error) => console.error("Failed to load the memory:", error))
+    .finally(() => {
+      loadingSessionMemory.value = false;
+    });
 }
 
 async function saveSessionEdit(data: SessionEditData) {
@@ -2037,12 +2089,18 @@ async function saveSessionEdit(data: SessionEditData) {
   try {
     // Saving the name counts as activity, so an unchanged name is not saved.
     // The path is validated on save, so it is only sent when it changed.
+    // The memory is sent only when edited, so saving never overwrites what
+    // the model wrote in the meantime.
     const renamed = data.display_name !== before.display_name;
     const pathChanged = data.workspace_path !== before.workspace_path;
-    if (renamed || pathChanged) {
+    const memoryChanged =
+      data.memory_md !== undefined &&
+      data.memory_md !== sessionMemoryLoaded.value.trim();
+    if (renamed || pathChanged || memoryChanged) {
       const response = await chatApi.updateSession(sessionId, {
         ...(renamed ? { display_name: data.display_name } : {}),
         ...(pathChanged ? { workspace_path: data.workspace_path } : {}),
+        ...(memoryChanged ? { memory_md: data.memory_md } : {}),
       });
       if (response.data?.status === "error") {
         sessionEditError.value =
@@ -2346,6 +2404,14 @@ async function saveProject(formData: ProjectFormData, projectId?: string) {
         formData.workspace_type,
         formData.workspace_path,
         formData.shared_memory,
+        // Sent only when edited, so saving other fields keeps what the
+        // model wrote in the meantime.
+        formData.agent_md !== (editingProject.value?.agent_md || "")
+          ? formData.agent_md
+          : undefined,
+        formData.memory_md !== (editingProject.value?.memory_md || "")
+          ? formData.memory_md
+          : undefined,
       );
     } else {
       await createProject(
@@ -2356,6 +2422,8 @@ async function saveProject(formData: ProjectFormData, projectId?: string) {
         formData.workspace_type,
         formData.workspace_path,
         formData.shared_memory,
+        formData.agent_md || undefined,
+        formData.memory_md || undefined,
       );
     }
     projectDialogOpen.value = false;

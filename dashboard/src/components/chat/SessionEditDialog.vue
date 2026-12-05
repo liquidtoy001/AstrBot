@@ -48,6 +48,22 @@
             </v-btn>
           </template>
         </v-text-field>
+        <!-- A conversation in a project uses the project's memory instead. -->
+        <p v-if="memoryEnabled && form.project_id" class="session-memory-note">
+          {{ tm("conversation.projectMemoryNote") }}
+        </p>
+        <v-textarea
+          v-else-if="memoryEnabled"
+          v-model="form.memory_md"
+          :label="tm('conversation.memoryMd')"
+          :hint="tm('conversation.memoryMdHint')"
+          :loading="memoryLoading"
+          variant="outlined"
+          density="comfortable"
+          rows="4"
+          auto-grow
+          persistent-hint
+        />
         <v-alert
           v-if="errorMessage"
           type="error"
@@ -83,6 +99,9 @@ export interface SessionEditData {
   project_id: string;
   // Empty to use the project's or the default workspace.
   workspace_path: string;
+  // The conversation's own memory.md; set on save only while the memory is
+  // enabled and the conversation is in no project.
+  memory_md?: string;
 }
 
 const props = withDefaults(
@@ -92,8 +111,19 @@ const props = withDefaults(
     projects: Project[];
     saving?: boolean;
     errorMessage?: string;
+    // Whether the system config enables project instructions and memory.
+    memoryEnabled?: boolean;
+    // The conversation's own memory as loaded; it may arrive after opening.
+    memory?: string;
+    memoryLoading?: boolean;
   }>(),
-  { saving: false, errorMessage: "" },
+  {
+    saving: false,
+    errorMessage: "",
+    memoryEnabled: false,
+    memory: "",
+    memoryLoading: false,
+  },
 );
 
 const emit = defineEmits<{
@@ -108,6 +138,7 @@ const form = ref<SessionEditData>({
   display_name: "",
   project_id: "",
   workspace_path: "",
+  memory_md: "",
 });
 const canPickDirectory = ref(false);
 
@@ -128,6 +159,7 @@ watch(
       display_name: props.session?.display_name || "",
       project_id: props.session?.project_id || "",
       workspace_path: props.session?.workspace_path || "",
+      memory_md: props.memory || "",
     };
     const runtimeInfo = await getDesktopRuntimeInfo();
     canPickDirectory.value =
@@ -135,6 +167,18 @@ watch(
       typeof runtimeInfo.bridge?.pickDirectory === "function";
   },
   { immediate: true },
+);
+
+// The memory loads after the dialog opens; take it unless the user has
+// already typed something else.
+watch(
+  () => props.memory,
+  (memory, previous) => {
+    if (!props.modelValue) return;
+    if ((form.value.memory_md || "") === (previous || "")) {
+      form.value.memory_md = memory || "";
+    }
+  },
 );
 
 async function pickWorkspaceDirectory() {
@@ -154,6 +198,9 @@ function save() {
     project_id: form.value.project_id || "",
     // A cleared field is null in Vuetify.
     workspace_path: (form.value.workspace_path || "").trim(),
+    ...(props.memoryEnabled && !form.value.project_id
+      ? { memory_md: (form.value.memory_md || "").trim() }
+      : {}),
   });
 }
 </script>
@@ -163,5 +210,11 @@ function save() {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.session-memory-note {
+  margin: 0;
+  color: rgba(var(--v-theme-on-surface), 0.62);
+  font-size: 0.82rem;
 }
 </style>

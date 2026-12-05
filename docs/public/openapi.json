@@ -8301,6 +8301,10 @@
           "pinned": {
             "type": "boolean",
             "description": "Whether the ChatUI lists the conversation before the others."
+          },
+          "memory_md": {
+            "type": "string",
+            "description": "Memory (memory.md) of this ChatUI conversation; an empty string clears it. Used only while the conversation is in no project."
           }
         },
         "additionalProperties": false
@@ -8537,6 +8541,14 @@
           "pinned": {
             "type": "boolean",
             "description": "Whether the ChatUI lists the project before the others."
+          },
+          "agent_md": {
+            "type": "string",
+            "description": "Project instructions (agent.md) added to the system prompt of every conversation in the project; an empty string clears them."
+          },
+          "memory_md": {
+            "type": "string",
+            "description": "Memory (memory.md) shared by the conversations in the project; an empty string clears it."
           }
         },
         "additionalProperties": false

@@ -297,6 +297,8 @@ export interface Project {
   memory_path?: string | null;
   // Listed before the other projects.
   pinned?: boolean;
+  agent_md?: string;
+  memory_md?: string;
   created_at: string;
   updated_at: string;
 }
