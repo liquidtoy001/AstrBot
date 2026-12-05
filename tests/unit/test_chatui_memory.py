@@ -8,7 +8,10 @@ from astrbot.core import chatui_memory
 from astrbot.core.db.sqlite import SQLiteDatabase
 from astrbot.core.provider.entities import ProviderRequest
 from astrbot.dashboard.services.chat_service import ChatService, ChatServiceError
-from astrbot.dashboard.services.chatui_project_service import ChatUIProjectService
+from astrbot.dashboard.services.chatui_project_service import (
+    ChatUIProjectService,
+    ChatUIProjectServiceError,
+)
 
 
 def umo(session_id: str) -> str:
@@ -17,12 +20,7 @@ def umo(session_id: str) -> str:
 
 @pytest_asyncio.fixture
 async def db(tmp_path, monkeypatch):
-    """Yield a database with four ChatUI conversations of user ``alice``.
-
-    Args:
-        tmp_path: Temporary directory holding the database and memory files.
-        monkeypatch: Redirects the AstrBot data directory to ``tmp_path``.
-    """
+    """Yield a database with four ChatUI conversations of ``alice``, files in tmp_path."""
     monkeypatch.setattr(chatui_memory, "get_astrbot_data_path", lambda: str(tmp_path))
     database = SQLiteDatabase(str(tmp_path / "memory.db"))
     await database.initialize()
@@ -35,31 +33,14 @@ async def db(tmp_path, monkeypatch):
 
 
 def plugin_context(db, enabled: bool = True) -> SimpleNamespace:
-    """Build the part of the plugin context the memory step reads.
-
-    Args:
-        db: Database holding the conversations and projects.
-        enabled: Value of ``chatui_memory_enable`` in the system config.
-
-    Returns:
-        A stand-in for the plugin context.
-    """
+    """Stand in for the plugin context: the system config and the database."""
     return SimpleNamespace(
         get_config=lambda: {"chatui_memory_enable": enabled}, get_db=lambda: db
     )
 
 
 async def build(db, origin: str, enabled: bool = True) -> ProviderRequest:
-    """Apply the ChatUI memory step to a fresh request.
-
-    Args:
-        db: Database holding the conversations and projects.
-        origin: Unified message origin of the request.
-        enabled: Value of ``chatui_memory_enable`` in the system config.
-
-    Returns:
-        The request after the step.
-    """
+    """Return a fresh request after the ChatUI memory step."""
     req = ProviderRequest(prompt="hi", system_prompt="Base")
     await chatui_memory.apply_chatui_memory(
         SimpleNamespace(unified_msg_origin=origin), req, plugin_context(db, enabled)
@@ -68,16 +49,7 @@ async def build(db, origin: str, enabled: bool = True) -> ProviderRequest:
 
 
 async def write_memory(db, origin: str, content: str) -> str:
-    """Call the memory tool as the model would in a conversation.
-
-    Args:
-        db: Database holding the conversations and projects.
-        origin: Unified message origin of the calling conversation.
-        content: New memory.
-
-    Returns:
-        The tool result.
-    """
+    """Call the memory tool as the model would and return its result."""
     wrapper = SimpleNamespace(
         context=SimpleNamespace(
             event=SimpleNamespace(unified_msg_origin=origin),
@@ -88,14 +60,7 @@ async def write_memory(db, origin: str, content: str) -> str:
 
 
 def chat_service(db) -> ChatService:
-    """Build a ChatService whose history and config managers do nothing.
-
-    Args:
-        db: Database holding the conversations and projects.
-
-    Returns:
-        The service.
-    """
+    """Build a ChatService whose history and config managers do nothing."""
 
     async def nothing(*args, **kwargs):
         return []
@@ -189,23 +154,38 @@ async def test_conversation_memory_stays_with_its_conversation(db):
     detail_path = chatui_memory.memory_dir(session_id="solo") / "memory.md"
     assert chatui_memory.read_file(detail_path) == "The user's cat is called Miso."
     # The user can edit or clear it.
-    await service.update_session_display_name("alice", "solo", None, "Likes tea.")
+    await service.update_session("alice", "solo", None, "Likes tea.")
     assert "Likes tea." in memory_text(await build(db, umo("solo")))
-    await service.update_session_display_name("alice", "solo", None, "")
+    await service.update_session("alice", "solo", None, "")
     assert not detail_path.exists()
-    with pytest.raises(ChatServiceError, match="longer than"):
-        await service.update_session_display_name(
-            "alice", "solo", None, "x" * (chatui_memory.MEMORY_MD_MAX_CHARS + 1)
-        )
 
 
 @pytest.mark.asyncio
-async def test_memory_tool_rejects_memory_over_the_limit(db):
-    result = await write_memory(
-        db, umo("solo"), "x" * (chatui_memory.MEMORY_MD_MAX_CHARS + 1)
-    )
-    assert result.startswith("error:")
-    assert not (chatui_memory.memory_dir(session_id="solo") / "memory.md").exists()
+async def test_every_write_path_rejects_over_long_text(db):
+    limits = {
+        "agent_md": chatui_memory.AGENT_MD_MAX_CHARS,
+        "memory_md": chatui_memory.MEMORY_MD_MAX_CHARS,
+    }
+    too_long = "x" * (chatui_memory.MEMORY_MD_MAX_CHARS + 1)
+    assert (await write_memory(db, umo("solo"), too_long)).startswith("error:")
+    with pytest.raises(ChatServiceError, match="longer than"):
+        await chat_service(db).update_session("alice", "solo", None, too_long)
+    assert not chatui_memory.memory_dir(session_id="solo").exists()
+
+    projects = ChatUIProjectService(db)
+    for key, limit in limits.items():
+        with pytest.raises(ChatUIProjectServiceError, match="at most"):
+            await projects.create_project(
+                "alice", {"title": "D", key: "x" * (limit + 1)}
+            )
+    assert await projects.list_projects("alice") == []
+    project_id = (await projects.create_project("alice", {"title": "D"}))["project_id"]
+    for key, limit in limits.items():
+        with pytest.raises(ChatUIProjectServiceError, match="at most"):
+            await projects.update_project(
+                "alice", {"project_id": project_id, key: "x" * (limit + 1)}
+            )
+    assert not chatui_memory.memory_dir(project_id=project_id).exists()
 
 
 @pytest.mark.asyncio

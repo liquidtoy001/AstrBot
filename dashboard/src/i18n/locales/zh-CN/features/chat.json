@@ -123,7 +123,6 @@
     "memoryMd": "对话记忆（memory.md）",
     "memoryMdHint": "Agent 为这个对话记下的长期信息。可以修改或清空。",
     "projectMemoryNote": "此对话在项目中，使用项目记忆，可在编辑项目时查看。",
-    "updateFailed": "保存失败",
     "renameTitleHint": "双击或按 Enter 重命名",
     "displayName": "会话名称",
     "displayNameUpdated": "会话名称已更新",

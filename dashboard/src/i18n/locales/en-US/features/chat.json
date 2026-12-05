@@ -123,7 +123,6 @@
     "memoryMd": "Conversation memory (memory.md)",
     "memoryMdHint": "Lasting notes the Agent keeps for this conversation. You can edit or clear them.",
     "projectMemoryNote": "This conversation is in a project and uses the project memory, shown when editing the project.",
-    "updateFailed": "Failed to save",
     "renameTitleHint": "Double-click or press Enter to rename",
     "displayName": "Session Name",
     "displayNameUpdated": "Session name updated",

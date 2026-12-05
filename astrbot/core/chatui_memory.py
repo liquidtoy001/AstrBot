@@ -1,17 +1,16 @@
-"""Project instructions and memory files for ChatUI conversations.
+"""ChatUI project instructions (agent.md) and model-kept memory (memory.md).
 
-A ChatUI project can have an ``agent.md`` written by the user, which joins the
-system prompt of every conversation in the project. ``memory.md`` is kept by
-the model through a dedicated tool: conversations in a project share the
-project's file, and a conversation outside any project has its own. Only
-WebChat sessions are affected; other platforms never reach these files. The
-feature is off unless ``chatui_memory_enable`` is set in the system config.
+Conversations in a project share the project's files; a conversation outside any
+project has its own memory. Only WebChat sessions are affected, and only while
+``chatui_memory_enable`` is on in the system config.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -45,23 +44,17 @@ def memory_dir(*, project_id: str | None = None, session_id: str = "") -> Path:
         session_id: ChatUI session ID, used when ``project_id`` is empty.
 
     Returns:
-        ``data/chatui_memory/projects/project_<id>`` or
-        ``data/chatui_memory/sessions/session_<id>``. IDs keep only letters,
-        digits, ``_`` and ``-``; an ID that loses characters gets a hash suffix,
-        so IDs such as ``..`` or ``a/b`` can neither leave the folder nor share
-        another ID's files.
+        ``data/chatui_memory/{projects/project,sessions/session}_<id>``. IDs keep
+        only letters, digits, ``_`` and ``-``, with a hash suffix when characters
+        were dropped, so IDs such as ``..`` neither leave the folder nor collide.
     """
     kind, raw_id = ("project", project_id) if project_id else ("session", session_id)
     raw_id = str(raw_id).strip()
     safe_id = re.sub(r"[^A-Za-z0-9_-]+", "_", raw_id)
     if safe_id != raw_id:
         safe_id += "_" + hashlib.sha256(raw_id.encode()).hexdigest()[:12]
-    return (
-        Path(get_astrbot_data_path())
-        / "chatui_memory"
-        / f"{kind}s"
-        / f"{kind}_{safe_id}"
-    )
+    root = Path(get_astrbot_data_path()) / "chatui_memory"
+    return root / f"{kind}s" / f"{kind}_{safe_id}"
 
 
 def read_file(path: Path) -> str:
@@ -92,9 +85,13 @@ def write_file(path: Path, text: str) -> None:
         path.unlink(missing_ok=True)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    temp.write_text(text + "\n", encoding="utf-8")
-    temp.replace(path)
+    # A unique temporary name, so two writers never share one.
+    temp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temp.write_text(text + "\n", encoding="utf-8")
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 async def resolve_memory_files(
@@ -126,10 +123,10 @@ async def apply_chatui_memory(
 ) -> None:
     """Add a ChatUI conversation's instructions, memory and memory tool.
 
-    ``agent.md`` joins the system prompt, which rarely changes. ``memory.md``
-    is attached to this turn's user message as a temporary part: it is never
-    saved to the history, and updating it leaves the system prompt cacheable.
-    Nothing is added while the system config leaves the feature off.
+    ``agent.md`` joins the system prompt. A non-empty ``memory.md`` is a
+    temporary part of this turn's user message: never saved to the history, and
+    a change leaves the system prompt cacheable. Nothing is added while the
+    feature is off.
 
     Args:
         event: Event identifying the conversation.
@@ -137,8 +134,7 @@ async def apply_chatui_memory(
         plugin_context: Gives the system config and the database used to find
             the conversation's project.
     """
-    # A system-wide switch: it lives in the default profile, like the
-    # project dialog that shows these files.
+    # A system-wide switch in the default profile, like the project dialog.
     if not plugin_context.get_config().get("chatui_memory_enable", False):
         return
     db = plugin_context.get_db()
@@ -149,34 +145,22 @@ async def apply_chatui_memory(
         return
     agent_file, memory_file = files
 
-    if agent_file and (instructions := read_file(agent_file)):
+    if agent_file and (instructions := await asyncio.to_thread(read_file, agent_file)):
         req.system_prompt = (
             f"{req.system_prompt or ''}\n[Project Instructions]\n"
             "The user wrote these instructions for every conversation in this "
-            f"project (agent.md):\n{instructions[:AGENT_MD_MAX_CHARS]}\n"
+            f"project (agent.md):\n{instructions}\n"
         )
-
-    memory = read_file(memory_file)
-    if len(memory) > MEMORY_MD_MAX_CHARS:
-        memory = (
-            f"{memory[:MEMORY_MD_MAX_CHARS]}\n[Truncated. Rewrite the memory shorter.]"
+    # An empty memory adds nothing, so prompt cache hits stay as before.
+    if memory := await asyncio.to_thread(read_file, memory_file):
+        scope = (
+            "shared by all conversations in this project"
+            if agent_file
+            else "of this conversation"
         )
-    scope = (
-        "shared by all conversations in this project"
-        if agent_file
-        else "of this conversation"
-    )
-    # An empty memory adds nothing to the message, so conversations that never
-    # use it keep the same requests, and the same prompt cache hits, as before.
-    if memory:
         req.extra_user_content_parts.append(
             TextPart(
-                text=(
-                    f'<memory scope="{scope}">\n{memory}\n</memory>\n'
-                    f"Use `{MEMORY_TOOL_NAME}` to keep lasting facts, decisions "
-                    "and preferences for later conversations; do not store this "
-                    "turn's chatter."
-                )
+                text=f'<memory scope="{scope}">\n{memory}\n</memory>'
             ).mark_as_temp()
         )
     if req.func_tool is None:
@@ -186,6 +170,8 @@ async def apply_chatui_memory(
 
 @dataclass
 class MemoryWriteTool(FunctionTool[AstrAgentContext]):
+    """Tool that replaces the memory of the calling ChatUI conversation or project."""
+
     name: str = MEMORY_TOOL_NAME
     description: str = (
         "Keep the memory (memory.md) of this ChatUI conversation, or of its "
@@ -216,6 +202,15 @@ class MemoryWriteTool(FunctionTool[AstrAgentContext]):
     async def call(
         self, context: ContextWrapper[AstrAgentContext], **kwargs
     ) -> ToolExecResult:
+        """Replace the memory with the given content.
+
+        Args:
+            context: Run context identifying the calling conversation.
+            **kwargs: Tool arguments; ``content`` is the complete new memory.
+
+        Returns:
+            A confirmation, or a message starting with ``error:``.
+        """
         content = str(kwargs.get("content") or "")
         if len(content.strip()) > MEMORY_MD_MAX_CHARS:
             return (
@@ -229,7 +224,7 @@ class MemoryWriteTool(FunctionTool[AstrAgentContext]):
         if files is None:
             return "error: Memory is only available in ChatUI conversations."
         try:
-            write_file(files[1], content)
+            await asyncio.to_thread(write_file, files[1], content)
         except OSError as exc:
             return f"error: Failed to save the memory: {exc}"
         return "Memory saved." if content.strip() else "Memory cleared."

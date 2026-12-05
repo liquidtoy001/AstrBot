@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from astrbot.core import chatui_memory, logger, sp
+from astrbot.core import astrbot_config, chatui_memory, logger, sp
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.db import BaseDatabase
 from astrbot.core.db.conversation import ContextUnavailableError
@@ -909,8 +909,10 @@ class ChatService:
         for thread_id in thread_ids:
             await asyncio.to_thread(view_store.delete_session, "webchat", thread_id)
             # A thread is a ChatUI conversation of its own, with its own memory.
-            shutil.rmtree(
-                chatui_memory.memory_dir(session_id=thread_id), ignore_errors=True
+            await asyncio.to_thread(
+                shutil.rmtree,
+                chatui_memory.memory_dir(session_id=thread_id),
+                ignore_errors=True,
             )
             unified_msg_origin = build_thread_unified_msg_origin(creator, thread_id)
             active_event_registry.request_agent_stop_all(unified_msg_origin)
@@ -1594,8 +1596,10 @@ class ChatService:
             webchat_queue_mgr.remove_queues(session_id)
 
         await self.db.delete_platform_session(session_id)
-        shutil.rmtree(
-            chatui_memory.memory_dir(session_id=session_id), ignore_errors=True
+        await asyncio.to_thread(
+            shutil.rmtree,
+            chatui_memory.memory_dir(session_id=session_id),
+            ignore_errors=True,
         )
         await asyncio.to_thread(
             view_store.delete_session, session.platform_id, session_id
@@ -1883,12 +1887,6 @@ class ChatService:
                 "platform_id": session.platform_id,
                 "creator": session.creator,
                 "display_name": session.display_name,
-                # The conversation's own memory; a conversation in a project
-                # uses the project's memory instead.
-                "memory_md": chatui_memory.read_file(
-                    chatui_memory.memory_dir(session_id=session.session_id)
-                    / "memory.md"
-                ),
                 "is_group": session.is_group,
                 "created_at": to_utc_isoformat(session.created_at),
                 "updated_at": to_utc_isoformat(session.updated_at),
@@ -1908,6 +1906,13 @@ class ChatService:
                 "title": project_info.title,
                 "emoji": project_info.emoji,
             }
+        elif astrbot_config.get("chatui_memory_enable"):
+            # The conversation's own memory, read only while the feature is on;
+            # a conversation in a project uses the project's memory instead.
+            response_data["session"]["memory_md"] = await asyncio.to_thread(
+                chatui_memory.read_file,
+                chatui_memory.memory_dir(session_id=session_id) / "memory.md",
+            )
         return response_data
 
     async def get_session_from_dashboard_query(
@@ -2251,7 +2256,7 @@ class ChatService:
             self._dashboard_payload(payload),
         )
 
-    async def update_session_display_name(
+    async def update_session(
         self,
         username: str,
         session_id: str,
@@ -2264,15 +2269,13 @@ class ChatService:
             username: Dashboard username or API key identity.
             session_id: ChatUI session ID.
             display_name: New display name, or None to keep it.
-            memory_md: New memory of the conversation, an empty string to
-                clear it, or None to keep it.
+            memory_md: New memory, an empty string to clear it, or None to keep it.
 
         Returns:
             An empty dict.
 
         Raises:
-            ChatServiceError: If the session is inaccessible or the memory is
-                too long.
+            ChatServiceError: If the session is inaccessible or the memory is too long.
         """
         session = await self.db.get_platform_session_by_id(session_id)
         if not session:
@@ -2292,7 +2295,8 @@ class ChatService:
             display_name=display_name,
         )
         if memory_md is not None:
-            chatui_memory.write_file(
+            await asyncio.to_thread(
+                chatui_memory.write_file,
                 chatui_memory.memory_dir(session_id=session_id) / "memory.md",
                 memory_md,
             )
@@ -2310,9 +2314,7 @@ class ChatService:
             raise ChatServiceError("Missing key: session_id")
         if display_name is None:
             raise ChatServiceError("Missing key: display_name")
-        return await self.update_session_display_name(
-            username, session_id, display_name
-        )
+        return await self.update_session(username, session_id, display_name)
 
     @staticmethod
     def _dashboard_payload(payload: object) -> dict:

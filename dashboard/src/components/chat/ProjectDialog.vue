@@ -96,37 +96,37 @@
                             aria-hidden="true"
                         >mdi-chevron-down</v-icon>
                     </button>
-                    <template v-if="moreSettingsOpen">
+                    <textarea
+                        v-if="moreSettingsOpen"
+                        v-model="form.description"
+                        class="project-description-input"
+                        :placeholder="tm('project.description')"
+                        :aria-label="tm('project.description')"
+                        rows="3"
+                    />
+                    <template v-if="moreSettingsOpen && memoryEnabled">
+                        <label class="field-label project-file-label" for="project-agent-md">
+                            {{ tm('project.agentMd') }}
+                        </label>
                         <textarea
-                            v-model="form.description"
+                            id="project-agent-md"
+                            v-model="form.agent_md"
                             class="project-description-input"
-                            :placeholder="tm('project.description')"
-                            :aria-label="tm('project.description')"
-                            rows="3"
+                            :placeholder="tm('project.agentMdHint')"
+                            maxlength="8000"
+                            rows="4"
                         />
-                        <!-- Shown only when the system config enables them. -->
-                        <template v-if="memoryEnabled">
-                            <label class="field-label project-file-label" for="project-agent-md">
-                                {{ tm('project.agentMd') }}
-                            </label>
-                            <textarea
-                                id="project-agent-md"
-                                v-model="form.agent_md"
-                                class="project-description-input"
-                                :placeholder="tm('project.agentMdHint')"
-                                rows="4"
-                            />
-                            <label class="field-label project-file-label" for="project-memory-md">
-                                {{ tm('project.memoryMd') }}
-                            </label>
-                            <textarea
-                                id="project-memory-md"
-                                v-model="form.memory_md"
-                                class="project-description-input"
-                                :placeholder="tm('project.memoryMdHint')"
-                                rows="4"
-                            />
-                        </template>
+                        <label class="field-label project-file-label" for="project-memory-md">
+                            {{ tm('project.memoryMd') }}
+                        </label>
+                        <textarea
+                            id="project-memory-md"
+                            v-model="form.memory_md"
+                            class="project-description-input"
+                            :placeholder="tm('project.memoryMdHint')"
+                            maxlength="4000"
+                            rows="4"
+                        />
                     </template>
                 </div>
 
@@ -174,9 +174,7 @@ export interface Project {
     workspace_type?: WorkspaceType;
     workspace_path?: string | null;
     resolved_workspace_path?: string | null;
-    // Project instructions written by the user.
     agent_md?: string;
-    // Memory the model keeps for all conversations in the project.
     memory_md?: string;
     created_at: string;
     updated_at: string;
@@ -197,7 +195,6 @@ interface Props {
     project?: Project | null;
     errorMessage?: string;
     saving?: boolean;
-    // Whether project instructions and memory are enabled.
     memoryEnabled?: boolean;
 }
 

@@ -123,7 +123,6 @@
     "memoryMd": "会話の記憶（memory.md）",
     "memoryMdHint": "Agent がこの会話のために記録する長期的なメモです。編集や消去ができます。",
     "projectMemoryNote": "この会話はプロジェクト内にあるため、プロジェクトの記憶を使います。プロジェクトの編集画面で確認できます。",
-    "updateFailed": "保存に失敗しました",
     "renameTitleHint": "ダブルクリックまたは Enter キーで名前を変更",
     "displayName": "セッション名",
     "displayNameUpdated": "セッション名を更新しました",

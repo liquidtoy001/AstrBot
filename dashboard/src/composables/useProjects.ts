@@ -2,8 +2,6 @@ import { ref } from 'vue';
 import { chatApi } from '@/api/v1';
 import type { Project } from '@/components/chat/ProjectList.vue';
 
-type WorkspaceType = 'session' | 'project' | 'custom';
-
 function projectErrorMessage(error: unknown, fallback: string) {
     const responseMessage = (error as any)?.response?.data?.message;
     if (typeof responseMessage === 'string' && responseMessage.trim()) {
@@ -29,25 +27,12 @@ export function useProjects() {
         }
     }
 
-    async function createProject(
-        title: string,
-        emoji?: string,
-        description?: string,
-        workspaceType: WorkspaceType = 'project',
-        workspacePath?: string,
-        agentMd?: string,
-        memoryMd?: string
-    ) {
+    // Fields match the API body; leave agent_md or memory_md out to keep that file.
+    type ProjectBody = Parameters<typeof chatApi.createProject>[0];
+
+    async function createProject(body: ProjectBody) {
         try {
-            const res = await chatApi.createProject({
-                title,
-                emoji: emoji || '📁',
-                description,
-                workspace_type: workspaceType,
-                workspace_path: workspacePath,
-                agent_md: agentMd,
-                memory_md: memoryMd
-            });
+            const res = await chatApi.createProject({ ...body, emoji: body.emoji || '📁' });
             if (res.data.status === 'ok') {
                 await getProjects();
                 return res.data.data;
@@ -59,26 +44,9 @@ export function useProjects() {
         }
     }
 
-    async function updateProject(
-        projectId: string,
-        title?: string,
-        emoji?: string,
-        description?: string,
-        workspaceType?: WorkspaceType,
-        workspacePath?: string,
-        agentMd?: string,
-        memoryMd?: string
-    ) {
+    async function updateProject(projectId: string, body: ProjectBody) {
         try {
-            const res = await chatApi.updateProject(projectId, {
-                title,
-                emoji,
-                description,
-                workspace_type: workspaceType,
-                workspace_path: workspacePath,
-                agent_md: agentMd,
-                memory_md: memoryMd
-            });
+            const res = await chatApi.updateProject(projectId, body);
             if (res.data.status === 'ok') {
                 await getProjects();
                 return;

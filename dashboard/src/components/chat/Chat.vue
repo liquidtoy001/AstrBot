@@ -598,34 +598,22 @@
             @keydown.enter="saveSessionTitleDialog"
           />
           <!-- A conversation in a project uses the project's memory instead. -->
-          <p
-            v-if="memoryEnabled && refreshProjectSessionsAfterTitleSave"
-            class="session-memory-note"
-          >
+          <p v-if="sessionInProject === true" class="mt-3 text-caption text-medium-emphasis">
             {{ tm("conversation.projectMemoryNote") }}
           </p>
           <v-textarea
-            v-else-if="memoryEnabled"
+            v-else-if="sessionInProject === false"
             v-model="sessionMemoryDraft"
             class="mt-4"
             :label="tm('conversation.memoryMd')"
             :hint="tm('conversation.memoryMdHint')"
-            :loading="loadingSessionMemory"
+            maxlength="4000"
             variant="outlined"
             density="comfortable"
             rows="4"
             auto-grow
             persistent-hint
           />
-          <v-alert
-            v-if="sessionTitleError"
-            class="mt-3"
-            type="error"
-            variant="tonal"
-            density="compact"
-          >
-            {{ sessionTitleError }}
-          </v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -866,33 +854,24 @@ const sessionTitleDraft = ref("");
 const editingSessionTitleId = ref("");
 const refreshProjectSessionsAfterTitleSave = ref(false);
 const savingSessionTitle = ref(false);
-// Whether the system config enables project instructions and memory; until it
-// is known, and on any error, they stay hidden. Chat stays mounted while other
-// pages are open, so it is read again each time Chat is shown.
+// Whether the system config enables project instructions and memory. Read when
+// a dialog that shows them opens, so a change in Settings applies at once.
 const memoryEnabled = ref(false);
-watch(
-  () => props.active,
-  (active) => {
-    if (!active) return;
-    systemConfigApi
-      .get()
-      .then((response) => {
-        const config = response.data.data?.config as
-          | Record<string, unknown>
-          | undefined;
-        memoryEnabled.value = config?.chatui_memory_enable === true;
-      })
-      .catch((error) =>
-        console.error("Failed to load the system config:", error),
-      );
-  },
-  { immediate: true },
-);
-// The memory of the conversation being edited, as loaded and as edited.
+async function loadMemoryEnabled() {
+  try {
+    const response = await systemConfigApi.get();
+    const config = response.data.data?.config as Record<string, unknown> | undefined;
+    memoryEnabled.value = config?.chatui_memory_enable === true;
+  } catch (error) {
+    memoryEnabled.value = false;
+    console.error("Failed to load the system config:", error);
+  }
+}
+// The renamed conversation's memory as loaded and as edited, and whether it is
+// in a project (null until known, and while the feature is off).
 const sessionMemoryDraft = ref("");
 const sessionMemoryLoaded = ref("");
-const loadingSessionMemory = ref(false);
-const sessionTitleError = ref("");
+const sessionInProject = ref<boolean | null>(null);
 const messageEditDraft = ref("");
 const editingMessage = ref<ChatRecord | null>(null);
 const savingMessageEdit = ref(false);
@@ -1623,13 +1602,15 @@ async function startNewChat() {
   await focusChatInput();
 }
 
-function openCreateProjectDialog() {
+async function openCreateProjectDialog() {
+  await loadMemoryEnabled();
   editingProject.value = null;
   projectDialogError.value = "";
   projectDialogOpen.value = true;
 }
 
 async function openEditProjectDialog(project: Project) {
+  await loadMemoryEnabled();
   // The model may have updated the memory since the list was loaded.
   if (memoryEnabled.value) {
     try {
@@ -1700,7 +1681,7 @@ async function handleDeleteProject(projectId: string) {
   }
 }
 
-function openSessionTitleDialog(
+async function openSessionTitleDialog(
   sessionId: string,
   title: string,
   refreshProjectSessions = false,
@@ -1710,21 +1691,19 @@ function openSessionTitleDialog(
   refreshProjectSessionsAfterTitleSave.value = refreshProjectSessions;
   sessionMemoryDraft.value = "";
   sessionMemoryLoaded.value = "";
-  sessionTitleError.value = "";
+  sessionInProject.value = null;
   sessionTitleDialogOpen.value = true;
-  if (refreshProjectSessions || !memoryEnabled.value) return;
-  loadingSessionMemory.value = true;
-  chatApi
-    .getSession(sessionId, { page: 1, page_size: 1 })
-    .then((response) => {
-      if (editingSessionTitleId.value !== sessionId) return;
-      sessionMemoryLoaded.value = response.data.data?.session?.memory_md || "";
-      sessionMemoryDraft.value = sessionMemoryLoaded.value;
-    })
-    .catch((error) => console.error("Failed to load the memory:", error))
-    .finally(() => {
-      loadingSessionMemory.value = false;
-    });
+  await loadMemoryEnabled();
+  if (!memoryEnabled.value) return;
+  try {
+    const response = await chatApi.getSession(sessionId, { page: 1, page_size: 1 });
+    if (editingSessionTitleId.value !== sessionId) return;
+    sessionInProject.value = Boolean(response.data.data?.project);
+    sessionMemoryLoaded.value = response.data.data?.session?.memory_md || "";
+    sessionMemoryDraft.value = sessionMemoryLoaded.value;
+  } catch (error) {
+    console.error("Failed to load the memory:", error);
+  }
 }
 
 async function saveSessionTitleDialog() {
@@ -1735,16 +1714,11 @@ async function saveSessionTitleDialog() {
     const sessionId = editingSessionTitleId.value;
     const displayName = sessionTitleDraft.value.trim();
     const memory = (sessionMemoryDraft.value || "").trim();
-    const response = await chatApi.updateSession(sessionId, {
+    await chatApi.updateSession(sessionId, {
       display_name: displayName,
       // Sent only when edited, so a rename never overwrites the memory.
       ...(memory !== sessionMemoryLoaded.value.trim() ? { memory_md: memory } : {}),
     });
-    if (response?.data?.status && response.data.status !== "ok") {
-      sessionTitleError.value =
-        response.data.message || tm("conversation.updateFailed");
-      return;
-    }
     updateSessionTitle(sessionId, displayName);
     if (sessionDetails[sessionId]) {
       sessionDetails[sessionId].display_name = displayName;
@@ -1817,32 +1791,18 @@ async function saveProject(formData: ProjectFormData, projectId?: string) {
   projectDialogError.value = "";
   try {
     if (projectId) {
-      await updateProject(
-        projectId,
-        formData.title,
-        formData.emoji,
-        formData.description,
-        formData.workspace_type,
-        formData.workspace_path,
-        // Sent only when edited, so saving other fields keeps what the
-        // model wrote in the meantime.
-        formData.agent_md !== (editingProject.value?.agent_md || "")
-          ? formData.agent_md
-          : undefined,
-        formData.memory_md !== (editingProject.value?.memory_md || "")
-          ? formData.memory_md
-          : undefined,
-      );
+      // The files are sent only when edited, so saving other fields keeps
+      // what the model wrote in the meantime.
+      const project = editingProject.value;
+      await updateProject(projectId, {
+        ...formData,
+        agent_md:
+          formData.agent_md !== (project?.agent_md || "") ? formData.agent_md : undefined,
+        memory_md:
+          formData.memory_md !== (project?.memory_md || "") ? formData.memory_md : undefined,
+      });
     } else {
-      await createProject(
-        formData.title,
-        formData.emoji,
-        formData.description,
-        formData.workspace_type,
-        formData.workspace_path,
-        formData.agent_md || undefined,
-        formData.memory_md || undefined,
-      );
+      await createProject(formData);
     }
     projectDialogOpen.value = false;
     editingProject.value = null;
@@ -3403,11 +3363,5 @@ kbd {
   .project-composer-shell {
     padding: 0;
   }
-}
-
-.session-memory-note {
-  margin-top: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.82rem;
 }
 </style>

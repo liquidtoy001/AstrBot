@@ -482,7 +482,6 @@ test("renaming an unloaded session refreshes page boundaries so traversal loses 
     refreshProjectSessionsAfterTitleSave: ref(false),
     sessionMemoryDraft: ref(""),
     sessionMemoryLoaded: ref(""),
-    sessionTitleError: ref(""),
   });
   await state.getSessions();
   await state.getSessions(true);
