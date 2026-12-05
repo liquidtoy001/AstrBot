@@ -35,6 +35,22 @@ class BaseAgentRunHooks(Generic[TContext]):
         tool_args: dict | None,
         tool_result: mcp.types.CallToolResult | None,
     ) -> None: ...
+    async def tool_results_notice(
+        self,
+        run_context: ContextWrapper[TContext],
+        tool_names: list[str],
+    ) -> str:
+        """Return text to append to the last tool result of a step.
+
+        Args:
+            run_context: Context after the step's tool calls ran.
+            tool_names: Names of the tools called in this step.
+
+        Returns:
+            A notice for the model, or an empty string.
+        """
+        return ""
+
     async def on_agent_done(
         self,
         run_context: ContextWrapper[TContext],

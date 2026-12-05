@@ -33,6 +33,7 @@ AGENT_RUNNER_CONFIG_DEFAULTS: dict[str, dict[str, Any]] = {
             "tool_call_timeout": 120,
             "sanitize_context_by_modalities": False,
             "tool_approval": {"tools": [], "timeout": 120},
+            "task_plan": False,
         },
     },
     "dify": {

@@ -657,6 +657,11 @@
                     />
                   </div>
                 </div>
+                <div v-else-if="dockedPlan" key="plan" class="approval-dock">
+                  <div class="approval-dock-inner">
+                    <PlanDock :plan="dockedPlan" />
+                  </div>
+                </div>
               </transition>
             </template>
           </ChatInput>
@@ -823,6 +828,11 @@ import ChatInput, {
   type ChatPermissionMode,
 } from "@/components/chat/ChatInput.vue";
 import ButtonActionRow from "@/components/chat/ButtonActionRow.vue";
+import PlanDock from "@/components/chat/PlanDock.vue";
+import {
+  planOf,
+  type Plan,
+} from "@/components/chat/message_list_comps/taskPlan";
 import {
   approvalCardKey,
   latestOpenApproval,
@@ -1546,6 +1556,42 @@ const dockedApprovalKey = computed(() =>
 );
 provide("approvalDockKey", dockedApprovalKey);
 
+// The plan of the running reply is docked on the input box too, after any
+// approval card: that one needs an answer. It leaves 0.8 s after every step
+// is done.
+const runningPlan = computed(() => {
+  const index = activeMessages.value.length - 1;
+  const record = activeMessages.value[index];
+  if (!record || !isMessageStreaming(record, index)) return null;
+  const parts = Array.isArray(record.content.message)
+    ? record.content.message
+    : [];
+  let plan: Plan | null = null;
+  for (const part of parts) {
+    if (part.type !== "tool_call") continue;
+    for (const tool of part.tool_calls || [])
+      plan = planOf(tool, plan) || plan;
+  }
+  return plan;
+});
+const planDismissed = ref(false);
+let planDismissTimer: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () =>
+    runningPlan.value &&
+    runningPlan.value.done === runningPlan.value.items.length,
+  (allDone) => {
+    clearTimeout(planDismissTimer);
+    planDismissed.value = false;
+    if (allDone) {
+      planDismissTimer = setTimeout(() => (planDismissed.value = true), 800);
+    }
+  },
+);
+const dockedPlan = computed(() =>
+  planDismissed.value ? null : runningPlan.value,
+);
+
 watch(
   [chatHeaderTitle, chatHeaderSubtitle, activeProject, currentSession, isProviderWorkspace, isOnboardingWorkspace],
   ([title, subtitle, project, session, providers, onboarding]) => {
@@ -1672,6 +1718,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  clearTimeout(planDismissTimer);
   flushDraft();
   window.removeEventListener("beforeunload", flushDraft);
   chatResizeObserver?.disconnect();

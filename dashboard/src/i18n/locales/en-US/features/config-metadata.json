@@ -501,6 +501,10 @@
             "description": "Tool approval timeout (seconds)"
           }
         },
+        "task_plan": {
+          "description": "Task plan (ChatUI only)",
+          "hint": "When enabled, the model lists a plan for multi-step tasks in ChatUI and updates it as it works, and a progress bar shows above the input box while the reply runs. It is a progress display for the user: it does not make tasks turn out better, and it uses more tokens."
+        },
         "sanitize_context_by_modalities": {
           "description": "Sanitize History by Modalities",
           "hint": "When enabled, sanitizes contexts before each LLM request by removing image blocks and tool-call structures that the current provider's modalities do not support (this changes what the model sees)."

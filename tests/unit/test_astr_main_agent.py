@@ -311,6 +311,12 @@ class TestMainAgentBuildConfig:
         assert config.provider_settings["sandbox"] == {"booter": "test"}
         assert config.fallback_provider_ids == ["backup"]
 
+    def test_task_plan_is_off_unless_enabled(self):
+        """The task plan is read from the runner's misc settings, off by default."""
+        assert ama.MainAgentBuildConfig.from_config({}).task_plan_enabled is False
+        enabled = {"agent": {"config": {"misc": {"task_plan": True}}}}
+        assert ama.MainAgentBuildConfig.from_config(enabled).task_plan_enabled is True
+
     def test_config_initialization(self):
         """Test MainAgentBuildConfig initialization with defaults."""
         config = ama.MainAgentBuildConfig(tool_call_timeout=60)
@@ -819,6 +825,45 @@ class TestRuntimeToolInjection:
 
         assert req.func_tool is not None
         assert isinstance(req.func_tool.get_tool("future_task"), builder_build.FutureTaskTool)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("enabled", "platform", "expected"),
+        [
+            (True, "webchat", True),
+            (False, "webchat", False),
+            (True, "telegram", False),
+        ],
+    )
+    async def test_only_chatui_gets_the_update_plan_tool_when_enabled(
+        self, mock_context, mock_event, mock_provider, enabled, platform, expected
+    ):
+        """The plan is off by default, and only ChatUI draws it."""
+        mock_event.platform_meta.support_proactive_message = False
+        mock_event.get_platform_name.return_value = platform
+        req = ProviderRequest()
+        req.prompt = "Run task"
+        with (
+            patch.object(native_execution, "AgentRunner") as runner,
+            patch.object(
+                builder_build,
+                "AstrAgentContext",
+                side_effect=lambda **kwargs: SimpleNamespace(**kwargs),
+            ),
+        ):
+            runner.return_value.reset = AsyncMock()
+            await ama.build_main_agent(
+                event=mock_event,
+                plugin_context=mock_context,
+                config=ama.MainAgentBuildConfig(
+                    tool_call_timeout=60, task_plan_enabled=enabled
+                ),
+                provider=mock_provider,
+                req=req,
+            )
+
+        tool = req.func_tool.get_tool("update_plan") if req.func_tool else None
+        assert (tool is not None) is expected
 
 
 class TestApplyFileExtract:

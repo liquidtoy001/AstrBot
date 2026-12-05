@@ -4459,6 +4459,14 @@ CONFIG_METADATA_3 = {
                             "agent.runtime": "astrbot",
                         },
                     },
+                    "agent.config.misc.task_plan": {
+                        "description": "计划清单（仅 ChatUI）",
+                        "type": "bool",
+                        "hint": "开启后，ChatUI 中多步骤的任务会由模型列出计划并随进度更新，回复进行中在输入框上方显示进度。这是给用户看的进度显示，不会让任务完成得更好，并会增加 Token 消耗。",
+                        "condition": {
+                            "agent.runtime": "astrbot",
+                        },
+                    },
                     "agent.config.misc.tool_schema_mode": {
                         "description": "工具调用模式",
                         "type": "string",

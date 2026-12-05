@@ -596,5 +596,18 @@
     "title": "高速モード",
     "hint": "出力が速くなり、料金は高くなります（この会話のみ）",
     "chip": "高速"
+  },
+  "plan": {
+    "progress": "計画 {done}/{total} 完了",
+    "atStep": "ステップ {step}/{total}",
+    "stepRange": "ステップ {from}–{to}：{names}",
+    "separator": "、",
+    "dockStep": "ステップ {step}：{name}",
+    "allDone": "すべて完了",
+    "status": {
+      "pending": "未着手",
+      "in_progress": "進行中",
+      "completed": "完了"
+    }
   }
 }

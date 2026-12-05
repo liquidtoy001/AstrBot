@@ -1951,6 +1951,17 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                 tool_result_content = str(tool_call_result_blocks[-1].content)
                 logger.info(f"Tool `{func_tool_name}` Result: {tool_result_content}")
 
+        notice = await self.agent_hooks.tool_results_notice(
+            self.run_context, list(llm_response.tools_call_name)
+        )
+        if (
+            isinstance(notice, str)
+            and notice
+            and tool_call_result_blocks
+            and isinstance(tool_call_result_blocks[-1].content, str)
+        ):
+            tool_call_result_blocks[-1].content += notice
+
         # 处理函数调用响应
         if tool_call_result_blocks:
             yield _HandleFunctionToolsResult.from_tool_call_result_blocks(

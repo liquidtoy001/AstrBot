@@ -161,14 +161,20 @@
                 :is-streaming="isMessageStreaming(msg, msgIndex)"
                 :stats="messageContent(msg).agentStats"
                 :created-at="msg.created_at"
-                v-slot="{ blocks, offset }"
+                v-slot="{ blocks, offset, flat }"
               >
                 <template
                   v-for="(block, blockIndex) in blocks"
                   :key="`${msgIndex}-block-${blockIndex}-${block.kind}`"
                 >
+                  <ReasoningTimeline
+                    v-if="block.kind === 'thinking' && flat"
+                    :parts="block.parts"
+                    :is-dark="isDark"
+                    :is-streaming="isMessageStreaming(msg, msgIndex)"
+                  />
                   <ReasoningBlock
-                    v-if="block.kind === 'thinking'"
+                    v-else-if="block.kind === 'thinking'"
                     :parts="block.parts"
                     :is-dark="isDark"
                     :initial-expanded="false"
@@ -607,6 +613,7 @@ import RegenerateMenu, {
 import ThreadedMarkdownMessagePart from "@/components/chat/ThreadedMarkdownMessagePart.vue";
 import MessageWork from "@/components/chat/message_list_comps/MessageWork.vue";
 import ReasoningBlock from "@/components/chat/message_list_comps/ReasoningBlock.vue";
+import ReasoningTimeline from "@/components/chat/message_list_comps/ReasoningTimeline.vue";
 import ToolCallCard from "@/components/chat/message_list_comps/ToolCallCard.vue";
 import ToolCallItem from "@/components/chat/message_list_comps/ToolCallItem.vue";
 import IPythonToolBlock from "@/components/chat/message_list_comps/IPythonToolBlock.vue";

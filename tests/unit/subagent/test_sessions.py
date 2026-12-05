@@ -433,3 +433,27 @@ async def test_failed_execution_joins_its_tracker(environment, monkeypatch):
         env.store.get(reply["agent_id"], env.scope).turns[-1].state == AgentState.FAILED
     )
     assert reply["agent_id"] not in env.service._turn_handles
+
+
+@pytest.mark.asyncio
+async def test_workers_do_not_inherit_the_update_plan_tool(environment):
+    """A worker's tool calls are not shown in ChatUI, so it gets no plan tool."""
+    from astrbot.core.astr_agent_runtime.tools.plan_tools import UpdatePlanTool
+
+    env = environment
+    wrapper = ContextWrapper(
+        context=AstrAgentContext(
+            context=env.context,
+            event=env.event,
+            agent_session=env.root.agent_session,
+            _runtime=env.native,
+        )
+    )
+    search = FunctionTool(name="search", description="Search", parameters={})
+    await subagent.begin_main_agent(
+        wrapper,
+        conversation_id=env.conversation.cid,
+        tools=ToolSet([UpdatePlanTool(), search]),
+    )
+
+    assert wrapper.context.delegable_tools.names() == ["search"]

@@ -596,5 +596,18 @@
     "title": "快速模式",
     "hint": "输出更快，按更高价格计费；本对话生效",
     "chip": "快速"
+  },
+  "plan": {
+    "progress": "计划 {done}/{total} 已完成",
+    "atStep": "第 {step}/{total} 步",
+    "stepRange": "第 {from}–{to} 步：{names}",
+    "separator": "、",
+    "dockStep": "第 {step} 步 {name}",
+    "allDone": "全部完成",
+    "status": {
+      "pending": "待办",
+      "in_progress": "进行中",
+      "completed": "已完成"
+    }
   }
 }

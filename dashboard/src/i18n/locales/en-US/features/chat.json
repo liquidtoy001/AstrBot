@@ -596,5 +596,18 @@
     "title": "Fast mode",
     "hint": "Faster output at a higher price; this conversation only",
     "chip": "Fast"
+  },
+  "plan": {
+    "progress": "Plan: {done}/{total} done",
+    "atStep": "Step {step}/{total}",
+    "stepRange": "Steps {from}–{to}: {names}",
+    "separator": ", ",
+    "dockStep": "Step {step}: {name}",
+    "allDone": "All done",
+    "status": {
+      "pending": "To do",
+      "in_progress": "In progress",
+      "completed": "Done"
+    }
   }
 }

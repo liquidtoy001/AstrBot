@@ -1,0 +1,32 @@
+/* The step in progress, shared by the plan dock and the step headings of the
+   run details: a ring with a dot that slowly breathes. */
+.plan-dot {
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid rgb(var(--v-theme-primary));
+  border-radius: 50%;
+}
+
+.plan-dot::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-primary));
+  animation: plan-dot-breathe 800ms ease-in-out infinite alternate;
+}
+
+@keyframes plan-dot-breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-dot::after {
+    animation: none;
+  }
+}

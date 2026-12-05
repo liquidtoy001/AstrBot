@@ -80,6 +80,8 @@ class MainAgentBuildConfig:
     enable_message_delivery: bool = False
     """Provide the delivery tool when a proactive trigger has a destination."""
     group_message_history_enabled: bool = False
+    task_plan_enabled: bool = False
+    """Offer the ``update_plan`` tool in ChatUI so the reply shows a progress plan."""
 
     @classmethod
     def from_config(cls, config: dict) -> MainAgentBuildConfig:
@@ -138,6 +140,7 @@ class MainAgentBuildConfig:
             group_message_history_enabled=config.get("provider_ltm_settings", {}).get(
                 "group_message_history_enable", False
             ),
+            task_plan_enabled=misc.get("task_plan", False),
             timezone=config.get("timezone"),
             max_quoted_fallback_images=settings.get("max_quoted_fallback_images", 20),
         )

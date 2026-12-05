@@ -12,6 +12,7 @@ from astrbot.core.astr_agent_runtime.subagents.caller import AgentCaller
 from astrbot.core.astr_agent_runtime.subagents.context import SubAgentContext
 from astrbot.core.astr_agent_runtime.subagents.service import SubAgentService
 from astrbot.core.astr_agent_runtime.subagents.store import AgentScope
+from astrbot.core.astr_agent_runtime.tools.plan_tools import UPDATE_PLAN_TOOL_NAME
 from astrbot.core.astr_agent_runtime.tools.subagent import (
     SUBAGENT_TOOL_NAMES,
     CancelAgentTool,
@@ -213,8 +214,14 @@ async def begin_main_agent(
         subagent_scope=scope,
         send_to_user=original.send_to_user,
         _output_turn=original._output_turn,
+        # Workers' tool calls are not shown in ChatUI, so they get no plan.
         delegable_tools=ToolSet(
-            tools=[tool for tool in tools.tools if tool.name not in SUBAGENT_TOOL_NAMES]
+            tools=[
+                tool
+                for tool in tools.tools
+                if tool.name not in SUBAGENT_TOOL_NAMES
+                and tool.name != UPDATE_PLAN_TOOL_NAME
+            ]
         )
         if tools
         else ToolSet(),
