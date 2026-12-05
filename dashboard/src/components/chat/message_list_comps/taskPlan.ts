@@ -21,19 +21,57 @@ export interface StepGroup {
 const STATUSES = new Set(["pending", "in_progress", "completed"]);
 
 /**
- * Read the plan from an `update_plan` tool call (see backend plan_tools.py).
+ * Complete the current step and start the next one: the step in progress (or
+ * else the first open one) is done, and the first open step after it (or else
+ * the first open one) starts. Same rule as backend `advance_plan`.
  *
- * @returns The steps and how many are completed, or null when the call is not
- *   a plan update or the backend rejected it (its result starts with
- *   "error:"), so the previous valid plan stays on screen.
+ * @returns The updated steps, or null when every step is already completed.
  */
-export function planOf(tool: Record<string, unknown>): Plan | null {
+export function advancePlan(items: PlanItem[]): PlanItem[] | null {
+  const open = items.flatMap((item, i) =>
+    item.status === "completed" ? [] : [i],
+  );
+  if (!open.length) return null;
+  const current =
+    open.find((i) => items[i].status === "in_progress") ?? open[0];
+  const following = open.filter((i) => i !== current);
+  const next = following.find((i) => i > current) ?? following[0];
+  return items.map((item, i) => ({
+    ...item,
+    status:
+      i === current ? "completed" : i === next ? "in_progress" : item.status,
+  }));
+}
+
+/**
+ * Read the plan after an `update_plan` tool call (see backend plan_tools.py):
+ * either the whole list it sends, or `advance: true` applied to the plan so far.
+ *
+ * @param tool The tool call.
+ * @param previous The plan before this call, needed to apply an advance.
+ * @returns The steps and how many are completed, or null when the call is not
+ *   a plan update, the backend rejected it (its result starts with "error:"),
+ *   or it advances a plan this reply does not have, so the previous valid
+ *   plan stays on screen.
+ */
+export function planOf(
+  tool: Record<string, unknown>,
+  previous: Plan | null = null,
+): Plan | null {
   if (tool.name !== "update_plan") return null;
   if (typeof tool.result === "string" && tool.result.startsWith("error:")) {
     return null;
   }
-  const args = parseJsonSafe(tool.args ?? tool.arguments);
-  const items = (args as { items?: unknown } | null)?.items;
+  const args = parseJsonSafe(tool.args ?? tool.arguments) as {
+    items?: unknown;
+    advance?: unknown;
+  } | null;
+  // A whole list wins over advance; accept a list sent JSON-encoded.
+  let items = args?.items;
+  if (typeof items === "string") items = parseJsonSafe(items);
+  if (!(Array.isArray(items) && items.length) && args?.advance) {
+    items = previous && advancePlan(previous.items);
+  }
   if (!Array.isArray(items) || !items.length) return null;
   const plan = items.filter(
     (item): item is PlanItem =>
@@ -90,7 +128,7 @@ export function groupByStep(
       continue;
     }
     for (const tool of part.tool_calls) {
-      const next = planOf(tool);
+      const next = planOf(tool, plan);
       if (!next) {
         pending.push({ ...part, tool_calls: [tool] });
         continue;

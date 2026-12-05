@@ -7,6 +7,11 @@ from astrbot.core.agent.run_context import ContextWrapper
 from astrbot.core.agent.tool import FunctionTool
 from astrbot.core.astr_agent_runtime.context import AstrAgentContext
 from astrbot.core.astr_agent_runtime.history import ConversationHistoryObserver
+from astrbot.core.astr_agent_runtime.tools.plan_tools import (
+    PLAN_STALE_TOOL_CALLS,
+    UPDATE_PLAN_TOOL_NAME,
+    current_plan,
+)
 from astrbot.core.pipeline.context_utils import call_event_hook
 from astrbot.core.star.star_handler import EventType
 
@@ -29,6 +34,43 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
         """
         self._request = request
         self._context_observer = context_observer
+        # Tool calls since the model last updated its task plan in this run.
+        self._calls_since_plan = 0
+
+    async def tool_results_notice(self, run_context, tool_names) -> str:
+        """Remind the model when its task plan has gone stale.
+
+        Args:
+            run_context: Context after the step's tool calls ran.
+            tool_names: Names of the tools called in this step.
+
+        Returns:
+            A notice naming the current step, or an empty string.
+        """
+        if UPDATE_PLAN_TOOL_NAME in tool_names:
+            self._calls_since_plan = 0
+            return ""
+        self._calls_since_plan += len(tool_names)
+        if self._calls_since_plan < PLAN_STALE_TOOL_CALLS:
+            return ""
+        current = next(
+            (
+                item
+                for item in current_plan(run_context.messages) or []
+                if item.get("status") != "completed"
+            ),
+            None,
+        )
+        if current is None:
+            return ""
+        self._calls_since_plan = 0
+        return (
+            f"{chr(10) * 2}[SYSTEM NOTICE] Your task plan has not been updated for "
+            f"{PLAN_STALE_TOOL_CALLS} or more tool calls and still shows "
+            f'"{current.get("content")}" as {current.get("status")}. If that step is '
+            "done, send update_plan with advance: true in the same response as your "
+            "next tool call."
+        )
 
     async def on_agent_begin(
         self, run_context: ContextWrapper[AstrAgentContext]

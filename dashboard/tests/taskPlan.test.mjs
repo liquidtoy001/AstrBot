@@ -37,7 +37,7 @@ vm.runInNewContext(
     },
   },
 );
-const { groupByStep } = module.exports;
+const { advancePlan, groupByStep } = module.exports;
 
 const STATUS = { d: "completed", i: "in_progress", p: "pending" };
 // plan("dip") is an update whose steps S1, S2, S3 are done, in progress, pending.
@@ -54,6 +54,13 @@ const plan = (statuses, result = "Plan updated.") => ({
       }),
       result,
     },
+  ],
+});
+// advance() is an update that ticks the current step and starts the next.
+const advance = (result = "Plan updated.") => ({
+  type: "tool_call",
+  tool_calls: [
+    { name: "update_plan", args: JSON.stringify({ advance: true }), result },
   ],
 });
 const call = (name) => ({
@@ -142,4 +149,85 @@ test("parts before the first update lead, and no plan means no groups", () => {
     [think],
   );
   assert.equal(groupByStep([think, call("a")]), null);
+});
+
+test("advance ticks the current step and starts the next, like the backend", () => {
+  const LETTER = { completed: "d", in_progress: "i", pending: "p" };
+  const statuses = (items) => items.map((item) => LETTER[item.status]).join("");
+  const of = (letters) =>
+    [...letters].map((s, i) => ({ content: `S${i + 1}`, status: STATUS[s] }));
+  // Same cases as tests/unit/test_plan_tools.py.
+  assert.equal(statuses(advancePlan(of("dip"))), "ddi");
+  assert.equal(statuses(advancePlan(of("ppp"))), "dip");
+  assert.equal(statuses(advancePlan(of("ddi"))), "ddd");
+  assert.equal(statuses(advancePlan(of("pdi"))), "idd");
+  assert.equal(advancePlan(of("dd")), null);
+});
+
+test("advance updates fold into the plan and group the calls by step", () => {
+  const parts = [
+    plan("ipp"),
+    call("a"),
+    advance(),
+    call("b"),
+    advance(),
+    call("c"),
+    advance(),
+  ];
+  assert.deepEqual(groups(parts), [
+    [1, 1, "completed", ["a"]],
+    [2, 2, "completed", ["b"]],
+    [3, 3, "completed", ["c"]],
+  ]);
+  assert.equal(groupByStep(parts).plan.done, 3);
+});
+
+test("a rejected or planless advance is an ordinary call", () => {
+  assert.equal(groupByStep([advance(), call("a")]), null);
+  const parts = [
+    plan("ip"),
+    call("a"),
+    advance("error: there is no plan in this turn to advance."),
+    call("b"),
+  ];
+  assert.deepEqual(groups(parts), [
+    [1, 1, "in_progress", ["a", "update_plan", "b"]],
+    [2, 2, "pending", []],
+  ]);
+});
+
+test("a whole list sent later replaces the folded plan", () => {
+  const parts = [plan("ipp"), advance(), plan("dip"), call("b"), advance()];
+  assert.equal(groupByStep(parts).plan.items[2].status, "in_progress");
+  assert.equal(groupByStep(parts).plan.done, 2);
+});
+
+test("a whole list wins over advance, and a JSON-encoded list is read", () => {
+  const encoded = {
+    type: "tool_call",
+    tool_calls: [
+      {
+        name: "update_plan",
+        args: JSON.stringify({
+          items: JSON.stringify([
+            { content: "S1", status: "in_progress" },
+            { content: "S2", status: "pending" },
+            { content: "S3", status: "pending" },
+          ]),
+        }),
+        result: "Plan updated.",
+      },
+    ],
+  };
+  const both = plan("dip");
+  both.tool_calls[0].args = JSON.stringify({
+    ...JSON.parse(both.tool_calls[0].args),
+    advance: true,
+  });
+  const parts = [encoded, call("a"), both, call("b"), advance()];
+  assert.deepEqual(groups(parts), [
+    [1, 1, "completed", ["a"]],
+    [2, 2, "completed", ["b"]],
+    [3, 3, "in_progress", []],
+  ]);
 });

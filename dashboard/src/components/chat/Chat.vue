@@ -726,7 +726,10 @@ import ChatInput, {
 } from "@/components/chat/ChatInput.vue";
 import ButtonActionRow from "@/components/chat/ButtonActionRow.vue";
 import PlanDock from "@/components/chat/PlanDock.vue";
-import { planOf } from "@/components/chat/message_list_comps/taskPlan";
+import {
+  planOf,
+  type Plan,
+} from "@/components/chat/message_list_comps/taskPlan";
 import {
   approvalCardKey,
   latestOpenApproval,
@@ -1370,10 +1373,11 @@ const runningPlan = computed(() => {
   const parts = Array.isArray(record.content.message)
     ? record.content.message
     : [];
-  let plan = null;
+  let plan: Plan | null = null;
   for (const part of parts) {
     if (part.type !== "tool_call") continue;
-    for (const tool of part.tool_calls || []) plan = planOf(tool) || plan;
+    for (const tool of part.tool_calls || [])
+      plan = planOf(tool, plan) || plan;
   }
   return plan;
 });
