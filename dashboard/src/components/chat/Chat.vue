@@ -579,6 +579,7 @@
       :project="editingProject"
       :error-message="projectDialogError"
       :saving="savingProject"
+      :memory-enabled="memoryEnabled"
       @save="saveProject"
     />
     <v-dialog v-model="sessionTitleDialogOpen" max-width="420">
@@ -597,11 +598,14 @@
             @keydown.enter="saveSessionTitleDialog"
           />
           <!-- A conversation in a project uses the project's memory instead. -->
-          <p v-if="refreshProjectSessionsAfterTitleSave" class="session-memory-note">
+          <p
+            v-if="memoryEnabled && refreshProjectSessionsAfterTitleSave"
+            class="session-memory-note"
+          >
             {{ tm("conversation.projectMemoryNote") }}
           </p>
           <v-textarea
-            v-else
+            v-else-if="memoryEnabled"
             v-model="sessionMemoryDraft"
             class="mt-4"
             :label="tm('conversation.memoryMd')"
@@ -709,7 +713,7 @@ import {
   SquarePen,
   Trash2,
 } from "@lucide/vue";
-import { chatApi, providerApi } from "@/api/v1";
+import { chatApi, providerApi, systemConfigApi } from "@/api/v1";
 import ChatSettingsDialog from "@/components/chat/ChatSettingsDialog.vue";
 import ChatToolbarContext from "@/components/chat/ChatToolbarContext.vue";
 import ProjectDialog, {
@@ -862,6 +866,8 @@ const sessionTitleDraft = ref("");
 const editingSessionTitleId = ref("");
 const refreshProjectSessionsAfterTitleSave = ref(false);
 const savingSessionTitle = ref(false);
+// Whether the system config enables project instructions and memory.
+const memoryEnabled = ref(false);
 // The memory of the conversation being edited, as loaded and as edited.
 const sessionMemoryDraft = ref("");
 const sessionMemoryLoaded = ref("");
@@ -1399,6 +1405,18 @@ onMounted(async () => {
     }
   }
 
+  // Project instructions and memory appear only when the system config
+  // enables them; until then, and on any error, they stay hidden.
+  systemConfigApi
+    .get()
+    .then((response) => {
+      const config = response.data.data?.config as
+        | Record<string, unknown>
+        | undefined;
+      memoryEnabled.value = config?.chatui_memory_enable === true;
+    })
+    .catch((error) => console.error("Failed to load the system config:", error));
+
   loadingSessions.value = true;
   try {
     await Promise.all([getSessions(), getProjects(), loadTokenProviders()]);
@@ -1605,11 +1623,13 @@ function openCreateProjectDialog() {
 
 async function openEditProjectDialog(project: Project) {
   // The model may have updated the memory since the list was loaded.
-  try {
-    const response = await chatApi.getProject(project.project_id);
-    if (response.data.status === "ok") project = response.data.data;
-  } catch (error) {
-    console.error("Failed to refresh the project:", error);
+  if (memoryEnabled.value) {
+    try {
+      const response = await chatApi.getProject(project.project_id);
+      if (response.data.status === "ok") project = response.data.data;
+    } catch (error) {
+      console.error("Failed to refresh the project:", error);
+    }
   }
   editingProject.value = project;
   projectDialogError.value = "";
@@ -1684,7 +1704,7 @@ function openSessionTitleDialog(
   sessionMemoryLoaded.value = "";
   sessionTitleError.value = "";
   sessionTitleDialogOpen.value = true;
-  if (refreshProjectSessions) return;
+  if (refreshProjectSessions || !memoryEnabled.value) return;
   loadingSessionMemory.value = true;
   chatApi
     .getSession(sessionId, { page: 1, page_size: 1 })
@@ -1812,8 +1832,8 @@ async function saveProject(formData: ProjectFormData, projectId?: string) {
         formData.description,
         formData.workspace_type,
         formData.workspace_path,
-        formData.agent_md,
-        formData.memory_md,
+        formData.agent_md || undefined,
+        formData.memory_md || undefined,
       );
     }
     projectDialogOpen.value = false;

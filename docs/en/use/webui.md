@@ -291,6 +291,8 @@ Modify the `password` in the `dashboard` configuration in the data/cmd_config.js
 
 ChatUI projects and conversations can carry two texts. They apply to ChatUI only; the bot's behavior on QQ, Telegram and other platforms does not change.
 
+The feature is off by default. Turn on **Enable ChatUI Project Instructions and Memory** under **Settings** → **General** → **ChatUI** to show the entries below and give the Agent the memory tool. While it is off, the memory tool is not registered and nothing is added to the system prompt or messages.
+
 - **Project instructions (agent.md)**: standing instructions for the Agent, such as answer style, terms or things to watch for. Fill them in under **More settings** when creating or editing a project. Every conversation in the project reads them on each request (in the system prompt). A single conversation has no project instructions.
 - **Memory (memory.md)**: lasting notes the Agent keeps itself, such as decisions, your preferences or lasting facts. Conversations in a project share one **project memory**; a conversation outside any project has its own **conversation memory**. The Agent updates the memory with the built-in tool `astr_memory_write`, which needs no file tools and does not depend on the runtime or permission mode.
 
@@ -301,7 +303,7 @@ To view or edit the memory:
 
 Clear a text box and save to delete it. Instructions are limited to 8000 characters and memory to 4000.
 
-When the memory is not empty, it is attached to the end of the current message on each request. It is not written to the conversation history and does not change the system prompt, so updating it keeps the system prompt's prompt cache valid. A conversation moved into a project uses the project memory; its own memory is kept and returns when it leaves the project. Deleting a project or conversation deletes its files. The files live under `data/chatui_memory/` in the data directory.
+When the memory is not empty, it is attached to the end of the current message on each request. It is not written to the conversation history and does not change the system prompt, so updating it keeps the system prompt's prompt cache valid. The attached memory is billed as normal input on every turn, so a longer memory costs more per turn. A conversation moved into a project uses the project memory; its own memory is kept and returns when it leaves the project. Deleting a project or conversation deletes its files. The files live under `data/chatui_memory/` in the data directory.
 
 ## ChatUI workbench
 

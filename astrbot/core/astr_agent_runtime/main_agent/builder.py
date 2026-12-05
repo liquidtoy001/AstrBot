@@ -145,10 +145,8 @@ async def build_main_agent(
 
     # Add session context before capability instructions.
     await workspace.apply_workspace_instructions(event, req, plugin_context)
-    # ChatUI only: project instructions, memory and the memory tool.
-    await chatui_memory.apply_chatui_memory(
-        event, req, getattr(plugin_context, "_db", None)
-    )
+    # ChatUI only, when enabled: project instructions, memory and the memory tool.
+    await chatui_memory.apply_chatui_memory(event, req, plugin_context)
     await knowledge_base.apply_knowledge_base(event, req, plugin_context, config)
 
     # Session plugin filtering precedes builtins, which have their own settings.

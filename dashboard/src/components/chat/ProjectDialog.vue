@@ -104,26 +104,29 @@
                             :aria-label="tm('project.description')"
                             rows="3"
                         />
-                        <label class="field-label project-file-label" for="project-agent-md">
-                            {{ tm('project.agentMd') }}
-                        </label>
-                        <textarea
-                            id="project-agent-md"
-                            v-model="form.agent_md"
-                            class="project-description-input"
-                            :placeholder="tm('project.agentMdHint')"
-                            rows="4"
-                        />
-                        <label class="field-label project-file-label" for="project-memory-md">
-                            {{ tm('project.memoryMd') }}
-                        </label>
-                        <textarea
-                            id="project-memory-md"
-                            v-model="form.memory_md"
-                            class="project-description-input"
-                            :placeholder="tm('project.memoryMdHint')"
-                            rows="4"
-                        />
+                        <!-- Shown only when the system config enables them. -->
+                        <template v-if="memoryEnabled">
+                            <label class="field-label project-file-label" for="project-agent-md">
+                                {{ tm('project.agentMd') }}
+                            </label>
+                            <textarea
+                                id="project-agent-md"
+                                v-model="form.agent_md"
+                                class="project-description-input"
+                                :placeholder="tm('project.agentMdHint')"
+                                rows="4"
+                            />
+                            <label class="field-label project-file-label" for="project-memory-md">
+                                {{ tm('project.memoryMd') }}
+                            </label>
+                            <textarea
+                                id="project-memory-md"
+                                v-model="form.memory_md"
+                                class="project-description-input"
+                                :placeholder="tm('project.memoryMdHint')"
+                                rows="4"
+                            />
+                        </template>
                     </template>
                 </div>
 
@@ -194,13 +197,16 @@ interface Props {
     project?: Project | null;
     errorMessage?: string;
     saving?: boolean;
+    // Whether project instructions and memory are enabled.
+    memoryEnabled?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
     modelValue: false,
     project: null,
     errorMessage: '',
-    saving: false
+    saving: false,
+    memoryEnabled: false
 });
 
 const emit = defineEmits<{

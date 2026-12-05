@@ -4,7 +4,8 @@ A ChatUI project can have an ``agent.md`` written by the user, which joins the
 system prompt of every conversation in the project. ``memory.md`` is kept by
 the model through a dedicated tool: conversations in a project share the
 project's file, and a conversation outside any project has its own. Only
-WebChat sessions are affected; other platforms never reach these files.
+WebChat sessions are affected; other platforms never reach these files. The
+feature is off unless ``chatui_memory_enable`` is set in the system config.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import Field
 from pydantic.dataclasses import dataclass
@@ -26,6 +28,9 @@ from astrbot.core.platform.astr_message_event import AstrMessageEvent
 from astrbot.core.provider.entities import ProviderRequest
 from astrbot.core.utils.astrbot_path import get_astrbot_data_path
 from astrbot.core.workspace import parse_webchat_umo
+
+if TYPE_CHECKING:
+    from astrbot.core.star.context import Context
 
 AGENT_MD_MAX_CHARS = 8000
 MEMORY_MD_MAX_CHARS = 4000
@@ -117,19 +122,26 @@ async def resolve_memory_files(
 
 
 async def apply_chatui_memory(
-    event: AstrMessageEvent, req: ProviderRequest, db: BaseDatabase | None
+    event: AstrMessageEvent, req: ProviderRequest, plugin_context: Context
 ) -> None:
     """Add a ChatUI conversation's instructions, memory and memory tool.
 
     ``agent.md`` joins the system prompt, which rarely changes. ``memory.md``
     is attached to this turn's user message as a temporary part: it is never
     saved to the history, and updating it leaves the system prompt cacheable.
+    Nothing is added while the system config leaves the feature off.
 
     Args:
         event: Event identifying the conversation.
         req: Request receiving the instructions, memory and tool.
-        db: Database used to find the conversation's project.
+        plugin_context: Gives the system config and the database used to find
+            the conversation's project.
     """
+    # A system-wide switch: it lives in the default profile, like the
+    # project dialog that shows these files.
+    if not plugin_context.get_config().get("chatui_memory_enable", False):
+        return
+    db = plugin_context.get_db()
     if not isinstance(db, BaseDatabase):
         return
     files = await resolve_memory_files(event.unified_msg_origin, db)

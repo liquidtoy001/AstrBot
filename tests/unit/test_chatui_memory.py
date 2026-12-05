@@ -34,19 +34,35 @@ async def db(tmp_path, monkeypatch):
         await database.engine.dispose()
 
 
-async def build(db, origin: str) -> ProviderRequest:
+def plugin_context(db, enabled: bool = True) -> SimpleNamespace:
+    """Build the part of the plugin context the memory step reads.
+
+    Args:
+        db: Database holding the conversations and projects.
+        enabled: Value of ``chatui_memory_enable`` in the system config.
+
+    Returns:
+        A stand-in for the plugin context.
+    """
+    return SimpleNamespace(
+        get_config=lambda: {"chatui_memory_enable": enabled}, get_db=lambda: db
+    )
+
+
+async def build(db, origin: str, enabled: bool = True) -> ProviderRequest:
     """Apply the ChatUI memory step to a fresh request.
 
     Args:
         db: Database holding the conversations and projects.
         origin: Unified message origin of the request.
+        enabled: Value of ``chatui_memory_enable`` in the system config.
 
     Returns:
         The request after the step.
     """
     req = ProviderRequest(prompt="hi", system_prompt="Base")
     await chatui_memory.apply_chatui_memory(
-        SimpleNamespace(unified_msg_origin=origin), req, db
+        SimpleNamespace(unified_msg_origin=origin), req, plugin_context(db, enabled)
     )
     return req
 
@@ -147,6 +163,23 @@ async def test_project_instructions_and_shared_memory(db):
 
 
 @pytest.mark.asyncio
+async def test_switch_off_leaves_every_request_untouched(db):
+    project = await ChatUIProjectService(db).create_project(
+        "alice", {"title": "Docs", "agent_md": "Answer in British English."}
+    )
+    await db.add_session_to_project("p1", project["project_id"])
+    await write_memory(db, umo("p1"), "Deploys go out on Fridays.")
+    await write_memory(db, umo("solo"), "The user's cat is called Miso.")
+
+    for session_id in ("p1", "solo"):
+        req = await build(db, umo(session_id), enabled=False)
+        # No instructions, no memory and no memory tool.
+        assert req.system_prompt == "Base"
+        assert req.extra_user_content_parts == []
+        assert req.func_tool is None
+
+
+@pytest.mark.asyncio
 async def test_conversation_memory_stays_with_its_conversation(db):
     await write_memory(db, umo("solo"), "The user's cat is called Miso.")
     assert "Miso" in memory_text(await build(db, umo("solo")))
@@ -190,7 +223,7 @@ async def test_other_platforms_get_exactly_the_same_request(db, origin):
     req = ProviderRequest(prompt="hi", system_prompt="Base")
     before = copy.deepcopy(req.__dict__)
     await chatui_memory.apply_chatui_memory(
-        SimpleNamespace(unified_msg_origin=origin), req, db
+        SimpleNamespace(unified_msg_origin=origin), req, plugin_context(db)
     )
     assert req.__dict__ == before
     assert (await write_memory(db, origin, "x")).startswith("error:")
