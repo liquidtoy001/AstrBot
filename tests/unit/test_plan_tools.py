@@ -161,6 +161,20 @@ async def test_stale_plan_notice_names_the_current_step_and_resets():
 
 
 @pytest.mark.asyncio
+async def test_no_reminder_without_an_accepted_plan():
+    """With the plan switched off the tool is not offered: a stray call is
+    rejected as an unknown tool, so the turn has no plan and gets no reminder."""
+    off = SimpleNamespace(
+        messages=[
+            Message(role="user", content="go"),
+            *_call("x", {"items": PLAN}, "error: Tool update_plan not found."),
+        ]
+    )
+    calls = ["astrbot_file_read_tool"] * PLAN_STALE_TOOL_CALLS * 2
+    assert await MainAgentHooks().tool_results_notice(off, calls) == ""
+
+
+@pytest.mark.asyncio
 async def test_lenient_inputs_a_list_wins_and_json_strings_decode():
     """Models sometimes send both forms, or the list as a JSON string."""
     context = SimpleNamespace(messages=[*_call("a", {"items": _plan("ip")})])

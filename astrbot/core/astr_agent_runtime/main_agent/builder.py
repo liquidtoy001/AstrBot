@@ -175,8 +175,12 @@ async def build_main_agent(
         and config.group_message_history_enabled
     ):
         runtime_tool_types.append(GetGroupMessageHistoryTool)
-    # Only ChatUI draws the plan; elsewhere the calls would show as noise.
-    if event.get_platform_name() == "webchat":
+    # Only ChatUI draws the plan; elsewhere the calls would show as noise. The
+    # switch is a system-wide ChatUI setting (off by default), read on every
+    # request so a change applies without a restart.
+    if event.get_platform_name() == "webchat" and plugin_context.get_config().get(
+        "chatui_task_plan_enable", False
+    ):
         runtime_tool_types.append(UpdatePlanTool)
     if runtime_tool_types:
         if req.func_tool is None:

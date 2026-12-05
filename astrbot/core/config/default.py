@@ -320,6 +320,7 @@ DEFAULT_CONFIG = {
     "kb_agentic_mode": False,
     "disable_builtin_commands": False,
     "disable_metrics": False,
+    "chatui_task_plan_enable": False,
 }
 
 
@@ -5194,6 +5195,11 @@ CONFIG_METADATA_3_SYSTEM = {
                         "description": "禁用用户体验改进计划",
                         "type": "bool",
                         "hint": "开启后，AstrBot 将不再上传用户体验改进计划所需的匿名使用数据。",
+                    },
+                    "chatui_task_plan_enable": {
+                        "description": "启用 ChatUI 计划清单",
+                        "type": "bool",
+                        "hint": "开启后，ChatUI 中多步骤的任务会由模型列出计划并随进度更新，回复进行中在输入框上方显示进度。这是给用户看的进度显示，不会让任务完成得更好，并会增加 Token 消耗。只影响 ChatUI，不影响接入各平台的机器人。",
                     },
                 },
             },

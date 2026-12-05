@@ -63,6 +63,9 @@
             },
             "usageData": {
                 "title": "Программа улучшения пользовательского опыта"
+            },
+            "chatui": {
+                "title": "ChatUI"
             }
         },
         "timePreview": {

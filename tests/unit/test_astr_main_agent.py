@@ -32,6 +32,7 @@ from astrbot.core.astr_agent_runtime.main_agent import request as request_build
 from astrbot.core.astr_agent_runtime.main_agent import web_search as web_search_build
 from astrbot.core.astr_agent_runtime.main_agent import workspace as workspace_build
 from astrbot.core.config.agent_runner import resolve_context_compression_config
+from astrbot.core.config.default import DEFAULT_CONFIG
 from astrbot.core.conversation_mgr import Conversation
 from astrbot.core.message.components import File, Image, Plain, Record, Reply, Video
 from astrbot.core.pipeline.process_stage.method.agent_sub_stages import (
@@ -822,12 +823,20 @@ class TestRuntimeToolInjection:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("platform", "expected"), [("webchat", True), ("telegram", False)]
+        ("system_config", "platform", "expected"),
+        [
+            ({"chatui_task_plan_enable": True}, "webchat", True),
+            ({"chatui_task_plan_enable": False}, "webchat", False),
+            ({}, "webchat", False),
+            ({"chatui_task_plan_enable": True}, "telegram", False),
+        ],
     )
-    async def test_only_chatui_gets_the_update_plan_tool(
-        self, mock_context, mock_event, mock_provider, platform, expected
+    async def test_only_chatui_gets_the_update_plan_tool_when_enabled(
+        self, mock_context, mock_event, mock_provider, system_config, platform, expected
     ):
-        """Only ChatUI draws the plan, so only webchat offers the tool."""
+        """The plan is a system-wide ChatUI setting, off by default."""
+        assert DEFAULT_CONFIG["chatui_task_plan_enable"] is False
+        mock_context.get_config.return_value = system_config
         mock_event.platform_meta.support_proactive_message = False
         mock_event.get_platform_name.return_value = platform
         req = ProviderRequest()
@@ -849,7 +858,8 @@ class TestRuntimeToolInjection:
                 req=req,
             )
 
-        assert (req.func_tool.get_tool("update_plan") is not None) is expected
+        tool = req.func_tool.get_tool("update_plan") if req.func_tool else None
+        assert (tool is not None) is expected
 
 
 class TestApplyFileExtract:
