@@ -154,16 +154,19 @@ async def apply_chatui_memory(
         if agent_file
         else "of this conversation"
     )
-    req.extra_user_content_parts.append(
-        TextPart(
-            text=(
-                f'<memory scope="{scope}">\n{memory or "(empty)"}\n</memory>\n'
-                f"Use `{MEMORY_TOOL_NAME}` to keep lasting facts, decisions and "
-                "preferences for later conversations; do not store this turn's "
-                "chatter."
-            )
-        ).mark_as_temp()
-    )
+    # An empty memory adds nothing to the message, so conversations that never
+    # use it keep the same requests, and the same prompt cache hits, as before.
+    if memory:
+        req.extra_user_content_parts.append(
+            TextPart(
+                text=(
+                    f'<memory scope="{scope}">\n{memory}\n</memory>\n'
+                    f"Use `{MEMORY_TOOL_NAME}` to keep lasting facts, decisions "
+                    "and preferences for later conversations; do not store this "
+                    "turn's chatter."
+                )
+            ).mark_as_temp()
+        )
     if req.func_tool is None:
         req.func_tool = ToolSet()
     req.func_tool.add_tool(MemoryWriteTool())
@@ -173,10 +176,13 @@ async def apply_chatui_memory(
 class MemoryWriteTool(FunctionTool[AstrAgentContext]):
     name: str = MEMORY_TOOL_NAME
     description: str = (
-        "Replace the memory (memory.md) of this ChatUI conversation, or of its "
-        "project when it is in one. Pass the complete new memory: keep entries "
-        "that are still true, drop outdated ones, and stay concise. An empty "
-        "string clears it."
+        "Keep the memory (memory.md) of this ChatUI conversation, or of its "
+        "project when it is in one, for later conversations: lasting facts, "
+        "decisions and preferences the user states (such as how to address them "
+        "or an allergy), not one-off questions or this turn's chatter. The "
+        "current memory, when there is one, comes with the user's message. Pass "
+        "the complete new memory: keep entries that are still true, drop "
+        "outdated ones, and stay concise. An empty string clears it."
     )
     parameters: dict = Field(
         default_factory=lambda: {

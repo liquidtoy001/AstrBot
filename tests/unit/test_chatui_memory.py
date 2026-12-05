@@ -115,12 +115,8 @@ async def test_project_instructions_and_shared_memory(db):
     # The user's instructions join the system prompt.
     assert req.system_prompt.startswith("Base")
     assert "Answer in British English." in req.system_prompt
-    # The memory is a temporary part of this turn, never saved to history.
-    assert "(empty)" in memory_text(req)
-    assert all(
-        part.model_dump_for_context().get("_no_save")
-        for part in req.extra_user_content_parts
-    )
+    # An empty memory adds nothing to the message; the tool is still offered.
+    assert req.extra_user_content_parts == []
     assert chatui_memory.MEMORY_TOOL_NAME in req.func_tool.names()
 
     assert await write_memory(db, umo("p1"), "Deploys go out on Fridays.") == (
@@ -130,6 +126,11 @@ async def test_project_instructions_and_shared_memory(db):
     # the system prompt stays the same for prompt caching.
     other = await build(db, umo("p2"))
     assert "Deploys go out on Fridays." in memory_text(other)
+    # The memory is a temporary part of this turn, never saved to history.
+    assert all(
+        part.model_dump_for_context().get("_no_save")
+        for part in other.extra_user_content_parts
+    )
     assert "Deploys go out on Fridays." not in other.system_prompt
     assert other.system_prompt == req.system_prompt
     assert (await projects.get_project("alice", project["project_id"]))[

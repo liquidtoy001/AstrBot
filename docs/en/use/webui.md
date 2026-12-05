@@ -301,7 +301,7 @@ To view or edit the memory:
 
 Clear a text box and save to delete it. Instructions are limited to 8000 characters and memory to 4000.
 
-The memory is attached to the end of the current message on each request. It is not written to the conversation history and does not change the system prompt, so updating it keeps the system prompt's prompt cache valid. A conversation moved into a project uses the project memory; its own memory is kept and returns when it leaves the project. Deleting a project or conversation deletes its files. The files live under `data/chatui_memory/` in the data directory.
+When the memory is not empty, it is attached to the end of the current message on each request. It is not written to the conversation history and does not change the system prompt, so updating it keeps the system prompt's prompt cache valid. A conversation moved into a project uses the project memory; its own memory is kept and returns when it leaves the project. Deleting a project or conversation deletes its files. The files live under `data/chatui_memory/` in the data directory.
 
 ## ChatUI workbench
 
