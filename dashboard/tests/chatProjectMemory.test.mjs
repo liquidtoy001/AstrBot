@@ -69,6 +69,9 @@ test("the project dialog loads and saves the shared memory switch", async () => 
       workspace_type: "project",
       workspace_path: "",
       shared_memory: true,
+      // agent.md and memory.md from feat/chatui-agent-memory-md-v3.
+      agent_md: "",
+      memory_md: "",
     });
   } finally {
     dialog.stop();
