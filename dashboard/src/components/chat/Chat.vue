@@ -866,8 +866,28 @@ const sessionTitleDraft = ref("");
 const editingSessionTitleId = ref("");
 const refreshProjectSessionsAfterTitleSave = ref(false);
 const savingSessionTitle = ref(false);
-// Whether the system config enables project instructions and memory.
+// Whether the system config enables project instructions and memory; until it
+// is known, and on any error, they stay hidden. Chat stays mounted while other
+// pages are open, so it is read again each time Chat is shown.
 const memoryEnabled = ref(false);
+watch(
+  () => props.active,
+  (active) => {
+    if (!active) return;
+    systemConfigApi
+      .get()
+      .then((response) => {
+        const config = response.data.data?.config as
+          | Record<string, unknown>
+          | undefined;
+        memoryEnabled.value = config?.chatui_memory_enable === true;
+      })
+      .catch((error) =>
+        console.error("Failed to load the system config:", error),
+      );
+  },
+  { immediate: true },
+);
 // The memory of the conversation being edited, as loaded and as edited.
 const sessionMemoryDraft = ref("");
 const sessionMemoryLoaded = ref("");
@@ -1404,18 +1424,6 @@ onMounted(async () => {
       });
     }
   }
-
-  // Project instructions and memory appear only when the system config
-  // enables them; until then, and on any error, they stay hidden.
-  systemConfigApi
-    .get()
-    .then((response) => {
-      const config = response.data.data?.config as
-        | Record<string, unknown>
-        | undefined;
-      memoryEnabled.value = config?.chatui_memory_enable === true;
-    })
-    .catch((error) => console.error("Failed to load the system config:", error));
 
   loadingSessions.value = true;
   try {
