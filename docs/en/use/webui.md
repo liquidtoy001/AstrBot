@@ -97,7 +97,7 @@ ChatUI supports these common workflows:
 - Choose a permission mode for the current conversation (Workspace / Ask for approval / Full access) next to **+** in the input box. Tools that need approval show an approval card above the input box, and the outcome stays in the reply. See [Tool approval and permission modes](./tool-approval.md).
 - Send text, images, files, and voice input; uploaded attachments show previews and use file signature checks to help identify file types.
 - View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics.
-- For a multi-step task, the model shows a plan below its reply with each step marked to do, in progress or done, updated in place as it works; when the reply ends the plan folds into one line (**Plan: n/m done**) that you can open. Plans appear only in ChatUI, and a simple question usually gets none.
+- For a multi-step task, the model keeps a plan. While the reply runs, a progress bar sits above the input box (progress cells, the current step, steps done); click it for the whole list. It leaves once every step is done, and an approval card takes its place while one is waiting. The run details are grouped by step, with the tools used for each step under it; their title shows the progress and, when the reply ends, folds into one line (**Plan: n/m done**) that is still there after a reload.
 - Copy or regenerate existing replies, including regenerating with another model.
 - Edit a user message and continue generation from that point, or start a thread from a specific excerpt.
 - Switch between streaming/normal response modes and SSE/WebSocket transport modes.

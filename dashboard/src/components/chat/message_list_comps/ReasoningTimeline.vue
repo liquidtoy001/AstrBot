@@ -64,15 +64,6 @@
           </button>
         </div>
 
-        <div v-else-if="entry.plan" class="plan-update-line">
-          <ListChecks :size="16" aria-hidden="true" />
-          <span>{{
-            tm("plan.updated", {
-              done: entry.plan.done,
-              total: entry.plan.items.length,
-            })
-          }}</span>
-        </div>
         <div v-else-if="entry.tool" class="reasoning-tool-call-block">
           <ToolCallItem v-if="isIPythonToolCall(entry.tool)" :is-dark="isDark">
             <template #label>
@@ -100,12 +91,7 @@
 
 <script setup lang="ts">
 import { computed, reactive } from "vue";
-import {
-  MessageCircleMore,
-  ChevronRight,
-  CodeXml,
-  ListChecks,
-} from "@lucide/vue";
+import { MessageCircleMore, ChevronRight, CodeXml } from "@lucide/vue";
 import "@/components/chat/message_list_comps/processCollapse.css";
 import { MarkdownRender } from "markstream-vue";
 import {
@@ -116,10 +102,6 @@ import IPythonToolBlock from "@/components/chat/message_list_comps/IPythonToolBl
 import ToolCallCard from "@/components/chat/message_list_comps/ToolCallCard.vue";
 import ToolCallItem from "@/components/chat/message_list_comps/ToolCallItem.vue";
 import type { MessagePart } from "@/composables/useMessages";
-import {
-  planOf,
-  type Plan,
-} from "@/components/chat/message_list_comps/taskPlan";
 import { useModuleI18n } from "@/i18n/composables";
 
 const props = defineProps<{
@@ -145,8 +127,6 @@ type TimelineEntry =
       key: string;
       kind: "tool_call";
       tool: NormalizedToolCall;
-      // Plan updates show as one line instead of a tool card.
-      plan: Plan | null;
     };
 
 const renderParts = computed<MessagePart[]>(() => {
@@ -183,7 +163,6 @@ const timelineEntries = computed<TimelineEntry[]>(() => {
         )}`,
         kind: "tool_call",
         tool: normalizedTool,
-        plan: planOf(tool),
       });
     });
   });
@@ -353,16 +332,6 @@ function parseJsonSafe(value: unknown) {
 .reasoning-step :deep(.ipython-tool-block .result-label),
 .reasoning-step :deep(.ipython-tool-block .result-content) {
   font-size: 12.5px;
-}
-
-.plan-update-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 2px 0;
-  font-size: 13.5px;
-  line-height: 1.56;
-  color: rgba(var(--v-theme-on-surface), 0.7);
 }
 
 .tool-call-inline-status {

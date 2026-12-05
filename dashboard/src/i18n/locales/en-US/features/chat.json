@@ -353,7 +353,11 @@
   },
   "plan": {
     "progress": "Plan: {done}/{total} done",
-    "updated": "Updated the plan ({done}/{total})",
+    "atStep": "Step {step}/{total}",
+    "stepRange": "Steps {from}–{to}: {names}",
+    "separator": ", ",
+    "dockStep": "Step {step}: {name}",
+    "allDone": "All done",
     "status": {
       "pending": "To do",
       "in_progress": "In progress",

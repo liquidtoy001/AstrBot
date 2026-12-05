@@ -352,7 +352,11 @@
   },
   "plan": {
     "progress": "План: выполнено {done}/{total}",
-    "updated": "План обновлён ({done}/{total})",
+    "atStep": "Шаг {step}/{total}",
+    "stepRange": "Шаги {from}–{to}: {names}",
+    "separator": ", ",
+    "dockStep": "Шаг {step}: {name}",
+    "allDone": "Всё готово",
     "status": {
       "pending": "Ожидает",
       "in_progress": "В работе",

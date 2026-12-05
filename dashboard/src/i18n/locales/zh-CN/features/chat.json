@@ -353,7 +353,11 @@
   },
   "plan": {
     "progress": "计划 {done}/{total} 已完成",
-    "updated": "更新了计划（{done}/{total}）",
+    "atStep": "第 {step}/{total} 步",
+    "stepRange": "第 {from}–{to} 步：{names}",
+    "separator": "、",
+    "dockStep": "第 {step} 步 {name}",
+    "allDone": "全部完成",
     "status": {
       "pending": "待办",
       "in_progress": "进行中",

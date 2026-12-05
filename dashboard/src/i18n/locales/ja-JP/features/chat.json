@@ -353,7 +353,11 @@
   },
   "plan": {
     "progress": "計画 {done}/{total} 完了",
-    "updated": "計画を更新しました（{done}/{total}）",
+    "atStep": "ステップ {step}/{total}",
+    "stepRange": "ステップ {from}–{to}：{names}",
+    "separator": "、",
+    "dockStep": "ステップ {step}：{name}",
+    "allDone": "すべて完了",
     "status": {
       "pending": "未着手",
       "in_progress": "進行中",
