@@ -79,10 +79,6 @@ def chat_service(db) -> ChatService:
     )
 
 
-def memory_text(req: ProviderRequest) -> str:
-    return "\n".join(part.text for part in req.extra_user_content_parts)
-
-
 @pytest.mark.asyncio
 async def test_project_instructions_and_shared_memory(db):
     projects = ChatUIProjectService(db)
@@ -96,24 +92,19 @@ async def test_project_instructions_and_shared_memory(db):
     # The user's instructions join the system prompt.
     assert req.system_prompt.startswith("Base")
     assert "Answer in British English." in req.system_prompt
-    # An empty memory adds nothing to the message; the tool is still offered.
-    assert req.extra_user_content_parts == []
+    # An empty memory adds nothing; the tool is still offered.
+    assert "[Memory]" not in req.system_prompt
     assert chatui_memory.MEMORY_TOOL_NAME in req.func_tool.names()
 
     assert await write_memory(db, umo("p1"), "Deploys go out on Fridays.") == (
         "Memory saved."
     )
-    # Another conversation of the project sees it on its next request, while
-    # the system prompt stays the same for prompt caching.
+    # Another conversation of the project sees it in its system prompt, after
+    # the instructions; nothing is added to the user message.
     other = await build(db, umo("p2"))
-    assert "Deploys go out on Fridays." in memory_text(other)
-    # The memory is a temporary part of this turn, never saved to history.
-    assert all(
-        part.model_dump_for_context().get("_no_save")
-        for part in other.extra_user_content_parts
-    )
-    assert "Deploys go out on Fridays." not in other.system_prompt
-    assert other.system_prompt == req.system_prompt
+    assert other.system_prompt.startswith(req.system_prompt)
+    assert "Deploys go out on Fridays." in other.system_prompt
+    assert other.extra_user_content_parts == []
     assert (await projects.get_project("alice", project["project_id"]))[
         "memory_md"
     ] == "Deploys go out on Fridays."
@@ -121,7 +112,6 @@ async def test_project_instructions_and_shared_memory(db):
     # A conversation outside the project has neither.
     solo = await build(db, umo("solo"))
     assert solo.system_prompt == "Base"
-    assert "Deploys" not in memory_text(solo)
 
     await projects.delete_project("alice", project["project_id"])
     assert not chatui_memory.memory_dir(project_id=project["project_id"]).exists()
@@ -147,15 +137,15 @@ async def test_switch_off_leaves_every_request_untouched(db):
 @pytest.mark.asyncio
 async def test_conversation_memory_stays_with_its_conversation(db):
     await write_memory(db, umo("solo"), "The user's cat is called Miso.")
-    assert "Miso" in memory_text(await build(db, umo("solo")))
-    assert "Miso" not in memory_text(await build(db, umo("other")))
+    assert "Miso" in (await build(db, umo("solo"))).system_prompt
+    assert "Miso" not in (await build(db, umo("other"))).system_prompt
 
     service = chat_service(db)
     detail_path = chatui_memory.memory_dir(session_id="solo") / "memory.md"
     assert chatui_memory.read_file(detail_path) == "The user's cat is called Miso."
     # The user can edit or clear it.
     await service.update_session("alice", "solo", None, "Likes tea.")
-    assert "Likes tea." in memory_text(await build(db, umo("solo")))
+    assert "Likes tea." in (await build(db, umo("solo"))).system_prompt
     await service.update_session("alice", "solo", None, "")
     assert not detail_path.exists()
 
@@ -234,4 +224,4 @@ async def test_deleting_conversations_removes_only_their_memory(
 
     project_dir = chatui_memory.memory_dir(project_id=project["project_id"])
     assert chatui_memory.read_file(project_dir / "agent.md") == "Project rules."
-    assert "Solo memory." in memory_text(await build(db, umo("solo")))
+    assert "Solo memory." in (await build(db, umo("solo"))).system_prompt

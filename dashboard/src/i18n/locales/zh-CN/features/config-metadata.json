@@ -1406,7 +1406,7 @@
       },
       "chatui_memory_enable": {
         "description": "启用 ChatUI 项目说明与记忆",
-        "hint": "启用后，ChatUI 项目可以填写项目说明（agent.md），Agent 可以用工具为对话或项目维护记忆（memory.md）。记忆不为空时每轮随消息发送，按普通输入计费。只影响 ChatUI。"
+        "hint": "启用后，ChatUI 项目可以填写项目说明（agent.md），Agent 可以用工具为对话或项目维护记忆（memory.md）。记忆不为空时放在系统提示里，不变时可以命中提示缓存，每次改写后重新计费一次。只影响 ChatUI。"
       },
       "dashboard": {
         "trust_proxy_headers": {

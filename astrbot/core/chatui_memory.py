@@ -18,7 +18,6 @@ from pydantic import Field
 from pydantic.dataclasses import dataclass
 
 from astrbot.core import logger
-from astrbot.core.agent.message import TextPart
 from astrbot.core.agent.run_context import ContextWrapper
 from astrbot.core.agent.tool import FunctionTool, ToolExecResult, ToolSet
 from astrbot.core.astr_agent_runtime.context import AstrAgentContext
@@ -123,9 +122,8 @@ async def apply_chatui_memory(
 ) -> None:
     """Add a ChatUI conversation's instructions, memory and memory tool.
 
-    ``agent.md`` joins the system prompt. A non-empty ``memory.md`` is a
-    temporary part of this turn's user message: never saved to the history, and
-    a change leaves the system prompt cacheable. Nothing is added while the
+    Both files join the system prompt, which is cached while they stay the same;
+    each memory write invalidates that cache once. Nothing is added while the
     feature is off.
 
     Args:
@@ -151,17 +149,15 @@ async def apply_chatui_memory(
             "The user wrote these instructions for every conversation in this "
             f"project (agent.md):\n{instructions}\n"
         )
-    # An empty memory adds nothing, so prompt cache hits stay as before.
     if memory := await asyncio.to_thread(read_file, memory_file):
         scope = (
             "shared by all conversations in this project"
             if agent_file
             else "of this conversation"
         )
-        req.extra_user_content_parts.append(
-            TextPart(
-                text=f'<memory scope="{scope}">\n{memory}\n</memory>'
-            ).mark_as_temp()
+        req.system_prompt = (
+            f"{req.system_prompt or ''}\n[Memory]\n"
+            f'<memory scope="{scope}">\n{memory}\n</memory>\n'
         )
     if req.func_tool is None:
         req.func_tool = ToolSet()
@@ -180,7 +176,7 @@ class MemoryWriteTool(FunctionTool[AstrAgentContext]):
         "as how to address them, an allergy, or a plan's people, places and "
         "dates), not one-off questions or this turn's chatter. Record "
         "only what the user said or confirmed, never your own suggestions. The "
-        "current memory, when there is one, comes with the user's message. Pass "
+        "current memory, when there is one, is in the system prompt. Pass "
         "the complete new memory: keep entries that are still true, drop "
         "outdated ones, and stay concise. An empty string clears it."
     )
