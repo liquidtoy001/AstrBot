@@ -175,9 +175,10 @@ class MemoryWriteTool(FunctionTool[AstrAgentContext]):
     name: str = MEMORY_TOOL_NAME
     description: str = (
         "Keep the memory (memory.md) of this ChatUI conversation, or of its "
-        "project when it is in one, for later conversations: lasting facts, "
-        "decisions and preferences the user states (such as how to address them "
-        "or an allergy), not one-off questions or this turn's chatter. Record "
+        "project when it is in one, for later conversations: facts, decisions "
+        "and preferences the user states that later conversations will need (such "
+        "as how to address them, an allergy, or a plan's people, places and "
+        "dates), not one-off questions or this turn's chatter. Record "
         "only what the user said or confirmed, never your own suggestions. The "
         "current memory, when there is one, comes with the user's message. Pass "
         "the complete new memory: keep entries that are still true, drop "
