@@ -174,11 +174,14 @@ class MemoryWriteTool(FunctionTool[AstrAgentContext]):
         "project when it is in one, for later conversations: facts, decisions "
         "and preferences the user states that later conversations will need (such "
         "as how to address them, an allergy, or a plan's people, places and "
-        "dates), not one-off questions or this turn's chatter. Record "
-        "only what the user said or confirmed, never your own suggestions. The "
+        "dates), not one-off questions, requests, progress, missing or "
+        "unspecified details, or this turn's chatter. Record only what the user "
+        "said or confirmed, never your own suggestions or estimates. When a "
+        "fact changes, state only the current value as a plain fact, with no "
+        "word that it changed and no old value. The "
         "current memory, when there is one, is in the system prompt. Pass "
-        "the complete new memory: keep entries that are still true, drop "
-        "outdated ones, and stay concise. An empty string clears it."
+        "the complete new memory: keep entries that are still true and stay "
+        "concise. An empty string clears it."
     )
     parameters: dict = Field(
         default_factory=lambda: {
