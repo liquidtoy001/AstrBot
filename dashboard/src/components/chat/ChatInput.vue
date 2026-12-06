@@ -186,6 +186,8 @@
             :placeholder="
               recordingMode === 'transcribe'
                 ? tm('voice.transcribing')
+                : recordingMode === 'audio'
+                ? tm('voice.sendAudioRecording')
                 : props.placeholder || tm('input.placeholder')
             "
             class="chat-textarea"
@@ -306,39 +308,6 @@
               </template>
             </v-list-item>
           </StyledMenu>
-          <v-btn
-            v-if="recordingMode !== 'audio'"
-            icon
-            variant="text"
-            class="input-icon-btn"
-            :disabled="!recordingMode && (disabled || voiceBusy)"
-            :aria-label="
-              tm(
-                recordingMode === 'transcribe'
-                  ? 'voice.cancel'
-                  : 'voice.transcribe',
-              )
-            "
-            @click="
-              recordingMode === 'transcribe'
-                ? emit('cancelRecording')
-                : emit('startRecording', 'transcribe')
-            "
-          >
-            <X
-              v-if="recordingMode === 'transcribe'"
-              :size="18"
-              :stroke-width="1.75"
-            />
-            <Mic v-else :size="18" :stroke-width="1.75" />
-            <v-tooltip activator="parent" location="top">{{
-              tm(
-                recordingMode === "transcribe"
-                  ? "voice.cancel"
-                  : "voice.transcribe",
-              )
-            }}</v-tooltip>
-          </v-btn>
         </div>
         <AudioWaveform
           v-if="recordingMode"
@@ -393,31 +362,15 @@
             </template>
             <span>{{ props.tokenUsage?.tooltip }}</span>
           </v-tooltip>
-          <v-btn
-            v-if="!minimal && recordingMode !== 'transcribe'"
-            @click="
-              recordingMode === 'audio'
-                ? emit('cancelRecording')
-                : emit('startRecording', 'audio')
-            "
-            icon
-            variant="text"
-            class="record-btn input-icon-btn"
-            :disabled="!recordingMode && (disabled || voiceBusy)"
-            :aria-label="
-              tm(recordingMode === 'audio' ? 'voice.cancel' : 'voice.sendAudio')
-            "
-          >
-            <X
-              v-if="recordingMode === 'audio'"
-              :size="18"
-              :stroke-width="1.75"
-            />
-            <AudioLines v-else :size="18" :stroke-width="1.75" />
-            <v-tooltip activator="parent" location="top">{{
-              tm(recordingMode === "audio" ? "voice.cancel" : "voice.sendAudio")
-            }}</v-tooltip>
-          </v-btn>
+          <ChatVoiceMenu
+            v-if="!minimal"
+            :recording-mode="recordingMode"
+            :disabled="disabled || voiceBusy"
+            :stt-available="sttAvailable"
+            @start="emit('startRecording', $event)"
+            @cancel="emit('cancelRecording')"
+            @configure-stt="emit('configureStt')"
+          />
           <v-btn
             v-if="recordingMode"
             icon
@@ -498,8 +451,9 @@ import {
   onBeforeUnmount,
 } from "vue";
 import { useDisplay } from "vuetify";
-import { ArrowUp, AudioLines, Check, Mic, Plus, Square, X } from "@lucide/vue";
+import { ArrowUp, Check, Plus, Square } from "@lucide/vue";
 import AudioWaveform from "./AudioWaveform.vue";
+import ChatVoiceMenu from "./ChatVoiceMenu.vue";
 import { useI18n, useModuleI18n } from "@/i18n/composables";
 import { useCustomizerStore } from "@/stores/customizer";
 import { isComposingEnter } from "@/utils/imeInput.mjs";
@@ -557,6 +511,7 @@ interface Props {
   isRecording: boolean;
   recordingMode?: "transcribe" | "audio" | null;
   voiceBusy?: boolean;
+  sttAvailable?: boolean;
   audioLevels?: number[];
   isRunning: boolean;
   sessionId?: string | null;
@@ -585,6 +540,7 @@ const props = withDefaults(defineProps<Props>(), {
   tokenUsage: null,
   recordingMode: null,
   voiceBusy: false,
+  sttAvailable: true,
   audioLevels: () => [],
   permissionMode: null,
 });
@@ -604,6 +560,7 @@ const emit = defineEmits<{
   startRecording: [mode: "transcribe" | "audio"];
   cancelRecording: [];
   stopRecording: [];
+  configureStt: [];
   pasteImage: [event: ClipboardEvent];
   fileSelect: [files: FileList | File[]];
   clearReply: [];
@@ -1049,6 +1006,11 @@ function clearCompositionState({ keepLastEndAt = false } = {}) {
 }
 
 function handleKeyUp(e: KeyboardEvent) {
+  // Listened on document: the input box is disabled while recording.
+  if (e.key === "Escape" && props.recordingMode) {
+    emit("cancelRecording");
+    return;
+  }
   if (e.keyCode === 66) {
     ctrlKeyDown.value = false;
 

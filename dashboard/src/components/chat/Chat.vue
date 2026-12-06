@@ -431,6 +431,7 @@
             :is-recording="isRecording"
             :recording-mode="recordingMode"
             :voice-busy="voiceBusy"
+            :stt-available="sttAvailable"
             :audio-levels="audioLevels"
             :is-running="
               Boolean(currSessionId && isSessionRunning(currSessionId))
@@ -456,6 +457,7 @@
             @start-recording="startRecording"
             @stop-recording="stopRecording"
             @cancel-recording="cancelRecording"
+            @configure-stt="openProviderWorkspace('speech_to_text')"
             @paste-image="handlePaste"
             @file-select="handleFilesSelected"
             @clear-reply="replyTarget = null"
@@ -606,6 +608,7 @@
             :is-recording="isRecording"
             :recording-mode="recordingMode"
             :voice-busy="voiceBusy"
+            :stt-available="sttAvailable"
             :audio-levels="audioLevels"
             :is-running="
               Boolean(currSessionId && isSessionRunning(currSessionId))
@@ -633,6 +636,7 @@
             @start-recording="startRecording"
             @stop-recording="stopRecording"
             @cancel-recording="cancelRecording"
+            @configure-stt="openProviderWorkspace('speech_to_text')"
             @paste-image="handlePaste"
             @file-select="handleFilesSelected"
             @clear-reply="replyTarget = null"
@@ -1124,6 +1128,7 @@ const {
   levels: audioLevels,
   isRecording,
   sttProviders,
+  sttAvailable,
   selectedSttProvider,
   loadProviders: loadSttProviders,
   start: startRecording,
@@ -1164,6 +1169,11 @@ const isProviderWorkspace = computed(
 const isOnboardingWorkspace = computed(
   () => activeWorkspace.value === "onboarding",
 );
+
+// Back from the model settings, a newly added speech-to-text model counts.
+watch(isProviderWorkspace, (open) => {
+  if (!open) void loadSttProviders();
+});
 
 const providerWorkspaceType = computed(() =>
   route.query.type === "speech_to_text" || route.query.type === "text_to_speech"
